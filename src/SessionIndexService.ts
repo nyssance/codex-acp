@@ -9,7 +9,7 @@ import path from "node:path";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
 import {ACPSessionConnection, type AcpClientConnection} from "./ACPSessionConnection";
-import {clientSupportsAirCapability, publishAirSessionMetadata} from "./AirExtension";
+import {clientSupportsAirCapability, publishAirSessionMetadata, withAirMeta} from "./AirExtension";
 import type {ServerNotification} from "./app-server";
 import type {CodexAcpClient} from "./CodexAcpClient";
 import type {SessionState} from "./CodexAcpServer";
@@ -20,6 +20,7 @@ import {
     AIR_ARCHIVED_KEY,
     AIR_SESSION_ARCHIVE_KEY,
     AIR_SESSION_BATCH_GET_KEY,
+    AIR_SESSION_TRANSCRIPT_TEXT_KEY,
     AIR_SESSION_INDEX_KEY,
     AIR_SESSION_LIST_SUBSCRIBE_KEY,
     AIR_SESSION_RENAME_KEY,
@@ -50,6 +51,7 @@ import {SessionWriteQueue} from "./SessionWriteQueue";
 import {ALWITH_SESSION_INDEX_KEY, clientSupportsAlwithCapability, standardArchivedFilter, standardSessionRow} from "./alwith/agent/sessionList";
 import type {SerializeTitleWrite} from "./TitleGenerator";
 import {readSessionBatchMetadata} from "./SessionBatchGet";
+import {readTranscriptText, transcriptTextOptions} from "./SessionTranscriptText";
 
 /** What the session index needs from `CodexAcpServer`. */
 export interface SessionIndexHost {
@@ -73,6 +75,7 @@ export class SessionIndexService {
     enabled = false;
     /** ALwith's `sessionIndex`: the same index, answered with standard ACP rows instead of AIR fields. */
     private standardRows = false;
+    private transcriptTextEnabled = false;
     private readonly activity: SessionIndexActivity;
     private readonly writes = new SessionWriteQueue();
     private readonly titles: SessionIndexTitles;
@@ -113,6 +116,7 @@ export class SessionIndexService {
         const air = clientSupportsAirCapability(clientCapabilities, AIR_SESSION_INDEX_KEY);
         this.standardRows = !air && clientSupportsAlwithCapability(clientCapabilities, ALWITH_SESSION_INDEX_KEY);
         this.enabled = air || this.standardRows;
+        this.transcriptTextEnabled = air && clientSupportsAirCapability(clientCapabilities, AIR_SESSION_TRANSCRIPT_TEXT_KEY);
     }
 
     /**
@@ -122,7 +126,7 @@ export class SessionIndexService {
      */
     agentCapabilities(): string[] {
         return this.enabled
-            ? [AIR_SESSION_INDEX_KEY, AIR_SESSION_BATCH_GET_KEY, AIR_SESSION_ARCHIVE_KEY, AIR_SESSION_RENAME_KEY, AIR_SESSION_LIST_SUBSCRIBE_KEY, AIR_SESSION_WORKTREES_KEY]
+            ? [AIR_SESSION_INDEX_KEY, AIR_SESSION_BATCH_GET_KEY, AIR_SESSION_ARCHIVE_KEY, AIR_SESSION_RENAME_KEY, AIR_SESSION_LIST_SUBSCRIBE_KEY, AIR_SESSION_WORKTREES_KEY, ...(this.transcriptTextEnabled ? [AIR_SESSION_TRANSCRIPT_TEXT_KEY] : [])]
             : [];
     }
 
@@ -171,8 +175,11 @@ export class SessionIndexService {
     }
 
     /** Metadata only: no adapter list paging, session load/resume or history replay. */
-    async batchGet({sessionIds}: SessionBatchGetRequest): Promise<SessionBatchGetResponse> {
+    async batchGet({sessionIds, _meta}: SessionBatchGetRequest, signal?: AbortSignal): Promise<SessionBatchGetResponse> {
         this.require(SESSION_BATCH_GET_METHOD);
+        const text = transcriptTextOptions(_meta, sessionIds);
+        if (text && !this.transcriptTextEnabled) throw RequestError.invalidParams(undefined, "Declare sessionTranscriptText in initialize first");
+        signal?.throwIfAborted();
         if (sessionIds.length === 0) return {sessions: []};
         await this.host.ensureAppServer();
         const client = this.host.client();
@@ -180,7 +187,14 @@ export class SessionIndexService {
             client.appServerClient, client.getHomePath(), sessionIds,
         ));
         // `thread/read` gives the fork parent, so the rows need no background read for it.
-        return {sessions: await this.rows(entries.map(entry => ({...entry, read: true as const})), true)};
+        const rows = await this.rows(entries.map(entry => ({...entry, read: true as const})), true);
+        if (!text) return {sessions: rows};
+        const requestedCwds = new Set(canonicalCwds(text.cwd));
+        const row = rows.find(row => canonicalCwds(row.cwd).some(cwd => requestedCwds.has(cwd)));
+        const entry = entries.find(entry => entry.thread.id === row?.sessionId);
+        if (!row || !entry) return {sessions: []};
+        const snapshot = await readTranscriptText(client.appServerClient, entry.thread, text.mode, signal);
+        return {sessions: snapshot ? [{...row, _meta: withAirMeta(row._meta, "transcriptTextSnapshot", snapshot)}] : []};
     }
 
     /**
