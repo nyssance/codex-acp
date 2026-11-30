@@ -202,6 +202,30 @@ describe('AIR sessionIndex over ACP v2', () => {
         await expect(dump({list, title, codexRequests})).toMatchFileSnapshot("data/session-index-v2-alwith.json");
     });
 
+    it("preserves creation time in ALwith list queries and changed rows when update time advances", async () => {
+        const {connection, listChanges, sendServerNotification} = await connectV2Client([], {
+            threadRead: createThread({updatedAt: 900, path: "/codex-home/sessions/rollout.jsonl"}),
+        }, {alwith: {capabilities: ["sessionIndex"]}});
+        closeClient = () => connection.close();
+        const list = await connection.agent.request(acpV2.methods.agent.session.list, {cwd});
+        expect(list.sessions[0]).toMatchObject({
+            updatedAt: "1970-01-01T00:03:20.000Z",
+            _meta: {codex: {createdAt: "1970-01-01T00:01:40.000Z"}},
+        });
+        const {subscriptionId} = await connection.agent.request(SESSION_LIST_SUBSCRIBE_METHOD, {cwd}) as {subscriptionId: string};
+        sendServerNotification({method: "thread/status/changed", params: {threadId: sessionId, status: {type: "active", activeFlags: []}}});
+        await vi.waitFor(() => expect(listChanges).toEqual([{
+            subscriptionId,
+            sessions: [expect.objectContaining({
+                sessionId,
+                updatedAt: "1970-01-01T00:15:00.000Z",
+                _meta: {codex: {projectId: null, createdAt: "1970-01-01T00:01:40.000Z", nativeSessionId: sessionId, forkedFromId: null}},
+            })],
+            removed: [],
+        }]));
+        await connection.agent.request(SESSION_LIST_UNSUBSCRIBE_METHOD, {subscriptionId});
+    });
+
     it('lists, renames, archives and unarchives sessions', async () => {
         const {connection, initialize, codexRequests, updates} = await connectV2Client(["sessionIndex"]);
         closeClient = () => connection.close();

@@ -2254,7 +2254,7 @@ export class CodexAcpClient {
             cwd: thread.cwd,
             title: listedSessionTitle(thread),
             updatedAt: new Date(thread.updatedAt * 1000).toISOString(),
-            _meta: { codex: { projectId: thread.projectId ?? null } },
+            _meta: { codex: { projectId: thread.projectId ?? null, createdAt: new Date(thread.createdAt * 1000).toISOString() } },
         });
 
         let sessions = listResponse.data.map(mapThreadToSession);

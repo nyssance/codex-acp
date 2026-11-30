@@ -45,6 +45,7 @@ export type Launch = {engine: string; [key: string]: unknown};
 
 /** One row of the session list: what `session/list` says about a session, before it is opened. */
 export type SessionSummary = {
+    createdAt?: string | null;
     projectId?: string | null;
     sessionId: string;
     cwd: string;

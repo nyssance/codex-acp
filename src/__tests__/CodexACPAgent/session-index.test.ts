@@ -400,7 +400,7 @@ describe("session/list", () => {
                     sessionId: threadId,
                     cwd: "/repo/project",
                     title: "First message",
-                    _meta: {codex: {projectId: null}},
+                    _meta: {codex: {projectId: null, createdAt: "1970-01-01T00:01:40.000Z"}},
                     updatedAt: "1970-01-01T00:03:20.000Z",
                 },
             ],

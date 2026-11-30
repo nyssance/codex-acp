@@ -60,3 +60,11 @@ test("host plugin authentication remains separate from catalog and search reques
     await expect(codex.readPluginServiceAuth(true)).resolves.toBe(response);
     expect(request).toHaveBeenCalledWith("_codex/plugin_service_auth", {refreshToken: true});
 });
+
+test("projects the engine creation time independently of the last update", async () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const updatedAt = "2026-03-01T00:00:00.000Z";
+    const {codex} = client(() => ({sessions: [{sessionId: "created", cwd: "/work", updatedAt, _meta: {codex: {createdAt}}}], nextCursor: null}));
+    await codex.listSessions({reset: true});
+    expect(codex.state.sessionList[0]).toMatchObject({createdAt, updatedAt});
+});
