@@ -130,7 +130,6 @@ type ResumedThread = {
     agentMode?: AgentMode | undefined;
     permissionProfile?: string | null | undefined;
     threadApprovalsReviewer?: ApprovalsReviewer | undefined;
-    readOnly: boolean;
     thread: Thread;
     model: string | null;
     modelProvider: string;
@@ -199,7 +198,6 @@ export class CodexAcpClient {
     private gatewayConfigSource: GatewayConfigSource | null;
     private authenticationTail = Promise.resolve();
     private pendingAccountUpdated: Promise<AccountUpdatedNotification> | null = null;
-    private readonly readOnlySessions = new Set<string>();
     private readonly catalogSessions = new Set<string>();
     /** The Codex input of a prompt that replaces an earlier user message; see {@link replaceUserMessage}. */
     private readonly replacementInputs = new WeakMap<acp.PromptRequest, UserInput[]>();
@@ -715,11 +713,10 @@ export class CodexAcpClient {
      * A thread that another Codex client has loaded fails with a clear ACP
      * error instead of the raw Codex message.
      */
-    private async resumeThread(params: ThreadResumeParams, allowReadOnly = false): Promise<ResumedThread> {
+    private async resumeThread(params: ThreadResumeParams): Promise<ResumedThread> {
         try {
             const response = await this.codexClient.threadResume(params);
             return {
-                readOnly: false,
                 thread: response.thread,
                 agentMode: AgentMode.fromThread(response),
                 permissionProfile: response.activePermissionProfile?.id,
@@ -738,23 +735,7 @@ export class CodexAcpClient {
                 },
             };
         } catch (err) {
-            if (isThreadActiveWriterError(err)) {
-                if (!allowReadOnly) throw threadActiveWriterRequestError(params.threadId, err);
-                const {thread} = await this.codexClient.threadRead({
-                    threadId: params.threadId,
-                    includeTurns: false,
-                });
-                this.readOnlySessions.add(params.threadId);
-                return {
-                    thread,
-                    model: thread.model,
-                    modelProvider: thread.modelProvider,
-                    reasoningEffort: thread.reasoningEffort,
-                    // Read without resuming: the history comes from thread/read and the settings from the workspace.
-                    rollout: null,
-                    readOnly: true,
-                };
-            }
+            if (isThreadActiveWriterError(err)) throw threadActiveWriterRequestError(params.threadId, err);
             if (!isMissingRolloutError(err)) throw err;
             let response;
             try {
@@ -766,7 +747,6 @@ export class CodexAcpClient {
                 threadId: params.threadId,
             });
             return {
-                readOnly: false,
                 thread: response.thread,
                 model: response.thread.model,
                 modelProvider: response.thread.modelProvider,
@@ -783,11 +763,10 @@ export class CodexAcpClient {
         request: WithAcpMcpServers<acp.ResumeSessionRequest>,
         onSubscribed?: () => void,
         previousInstructions?: SessionInstructions,
-        allowReadOnly = false,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadata> {
         return this.restoreCatalogRoute(request.sessionId, () =>
-            this.resumeSessionWithRoute(request, onSubscribed, previousInstructions, allowReadOnly, live),
+            this.resumeSessionWithRoute(request, onSubscribed, previousInstructions, live),
         );
     }
 
@@ -795,7 +774,6 @@ export class CodexAcpClient {
         request: WithAcpMcpServers<acp.ResumeSessionRequest>,
         onSubscribed?: () => void,
         previousInstructions?: SessionInstructions,
-        allowReadOnly = false,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadata> {
         const nativeTools = this.sessionNativeTools(request);
@@ -826,9 +804,8 @@ export class CodexAcpClient {
             },
             request,
             previousInstructions,
-            allowReadOnly,
         );
-        if (!response.readOnly) onSubscribed?.();
+        onSubscribed?.();
         if (route.catalog) this.catalogSessions.add(response.thread.id);
         const codexModels = await this.fetchAvailableModels();
         const currentModelId = this.createModelId(
@@ -839,7 +816,6 @@ export class CodexAcpClient {
         const sessionTitle = normalizeSessionTitle(response.thread.name);
         return {
             sessionId: request.sessionId,
-            readOnly: response.readOnly,
             agentMode: response.agentMode,
             currentModelId,
             models: codexModels,
@@ -937,11 +913,11 @@ export class CodexAcpClient {
         request: WithAcpMcpServers<acp.LoadSessionRequest>,
         onSubscribed?: () => void,
         previousInstructions?: SessionInstructions,
-        allowReadOnly = false,
+        replayMetadata = false,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadataWithThread> {
         return this.restoreCatalogRoute(request.sessionId, () =>
-            this.loadSessionWithRoute(request, onSubscribed, previousInstructions, allowReadOnly, live),
+            this.loadSessionWithRoute(request, onSubscribed, previousInstructions, replayMetadata, live),
         );
     }
 
@@ -949,7 +925,7 @@ export class CodexAcpClient {
         request: WithAcpMcpServers<acp.LoadSessionRequest>,
         onSubscribed?: () => void,
         previousInstructions?: SessionInstructions,
-        allowReadOnly = false,
+        replayMetadata = false,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadataWithThread> {
         const nativeTools = this.sessionNativeTools(request);
@@ -980,18 +956,13 @@ export class CodexAcpClient {
             },
             request,
             previousInstructions,
-            allowReadOnly,
         );
-        if (!response.readOnly) onSubscribed?.();
+        onSubscribed?.();
         // Resume cursors bound durable history; later turns arrive through live events.
         // A null paginated cursor means there was no durable history at resume time.
         let thread: Thread = {...response.thread, turns: []};
         let history: AsyncIterable<ThreadItemEntry[]> = noItems();
-        if (response.readOnly) {
-            const legacy = (await this.codexClient.threadReadWithHistory(response.thread.id)).thread;
-            thread = {...legacy, turns: []};
-            history = oneItemPage(legacy.turns.flatMap(replayEntriesOfTurn));
-        } else if (response.rollout && response.thread.historyMode === "paginated") {
+        if (response.rollout && response.thread.historyMode === "paginated") {
             if (response.rollout.itemsBackwardsCursor !== null) {
                 history = this.codexClient.threadItemEntryPages(
                     response.thread.id,
@@ -1002,9 +973,9 @@ export class CodexAcpClient {
             // A legacy store reads the whole history in one request.
             const legacy = (await this.codexClient.threadReadWithHistory(response.thread.id)).thread;
             thread = {...legacy, turns: []};
-            history = allowReadOnly ? oneItemPage(legacy.turns.flatMap(replayEntriesOfTurn)) : legacyHistoryEntries(legacy.turns);
+            history = replayMetadata ? oneItemPage(legacy.turns.flatMap(replayEntriesOfTurn)) : legacyHistoryEntries(legacy.turns);
         }
-        if (allowReadOnly && !response.readOnly && response.rollout && response.thread.historyMode === "paginated") {
+        if (replayMetadata && response.rollout && response.thread.historyMode === "paginated") {
             history = withReplayTurnMetadata(
                 history,
                 this.codexClient.threadReplayTurnPages(response.thread.id, response.rollout.turnsBackwardsCursor),
@@ -1019,7 +990,6 @@ export class CodexAcpClient {
         ).toString();
         return {
             sessionId: request.sessionId,
-            readOnly: response.readOnly,
             agentMode: response.agentMode,
             currentModelId: currentModelId,
             models: codexModels,
@@ -1408,15 +1378,14 @@ export class CodexAcpClient {
         params: ThreadResumeParams,
         request: {sessionId: string; systemPrompt?: unknown; mcpServers?: unknown; _meta?: unknown},
         previous?: SessionInstructions,
-        allowReadOnly = false,
     ): Promise<ResumedThread> {
         const declared = JSON.stringify(request.mcpServers ?? []);
         const loaded = this.loadedMcpServers.get(request.sessionId);
         const prompt = changesSystemPrompt(request, previous);
         if (!prompt && (loaded === undefined || loaded === declared)) {
-            const response = await this.resumeThread(params, allowReadOnly);
+            const response = await this.resumeThread(params);
             // This process has not loaded the thread before, so Codex took the servers of this request.
-            if (loaded === undefined && !response.readOnly) this.loadedMcpServers.set(request.sessionId, declared);
+            if (loaded === undefined) this.loadedMcpServers.set(request.sessionId, declared);
             return response;
         }
         const {thread} = await this.codexClient.threadRead({threadId: request.sessionId});
@@ -1426,7 +1395,7 @@ export class CodexAcpClient {
             return response;
         }
         if (thread.status.type !== "idle" || thread.path === null) {
-            if (!prompt) return this.resumeThread(params, allowReadOnly);
+            if (!prompt) return this.resumeThread(params);
             throw acp.RequestError.invalidParams(
                 undefined,
                 "Changing systemPrompt requires an idle, persisted session; finish the turn or create a new session",
@@ -1434,7 +1403,7 @@ export class CodexAcpClient {
         }
         const terminals = await this.codexClient.threadBackgroundTerminalsList({threadId: request.sessionId, limit: 1});
         if (terminals.data.length > 0) {
-            if (!prompt) return this.resumeThread(params, allowReadOnly);
+            if (!prompt) return this.resumeThread(params);
             throw RequestError.invalidParams(undefined, "Cannot change systemPrompt while background terminals are running");
         }
         // A start response contains a planned rollout path even before the file exists.
@@ -1442,7 +1411,7 @@ export class CodexAcpClient {
             await this.codexClient.threadTurnsList({threadId: request.sessionId, limit: 1, itemsView: "notLoaded"});
         } catch (error) {
             if (!isMissingRolloutError(error) && !isThreadNotMaterializedError(error)) throw error;
-            if (!prompt) return this.resumeThread(params, allowReadOnly);
+            if (!prompt) return this.resumeThread(params);
             throw RequestError.invalidParams(undefined, "Changing systemPrompt requires a persisted session; create a new session instead");
         }
         // Subscribed threads ignore resume overrides. Idle, detached threads can be rebuilt.
@@ -1468,7 +1437,7 @@ export class CodexAcpClient {
             if (detachment.status === "unsubscribed" && !unloaded && (await settledWithin(unloading.promise, 10_000)) === "pending") {
                 if (!prompt) {
                     resumed = true;
-                    return await this.resumeThread(params, allowReadOnly);
+                    return await this.resumeThread(params);
                 }
                 throw RequestError.invalidRequest(undefined, "Timed out waiting for the session to unload; systemPrompt could not be changed. Retry when idle");
             }
@@ -1501,10 +1470,6 @@ export class CodexAcpClient {
 
     async closeSession(sessionId: string): Promise<void> {
         this.catalogSessions.delete(sessionId);
-        if (this.readOnlySessions.delete(sessionId)) {
-            this.codexClient.clearThreadHandlers(sessionId);
-            return;
-        }
         const children = this.subagents.verifiedChildThreadIds(sessionId);
         // Unsubscribe only detaches. Codex can keep the runtime and its processes alive until a later unload.
         for (const threadId of [...children, sessionId]) {

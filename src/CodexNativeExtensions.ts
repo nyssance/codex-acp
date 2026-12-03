@@ -41,7 +41,7 @@ export async function requestCodexNative(
     client: CodexAppServerClient,
     method: CodexNativeMethod,
     params: Record<string, unknown>,
-    prepareSession: (id: string, writable: boolean) => Promise<void>,
+    prepareSession: (id: string) => Promise<void>,
 ): Promise<unknown> {
     const target = CODEX_NATIVE_METHODS[method];
     const {sessionId, threadId, ...data} = params;
@@ -49,7 +49,7 @@ export async function requestCodexNative(
         throw RequestError.invalidParams(undefined, "Expected sessionId; threadId is owned by the ACP adapter");
     }
     // Stop must remain available for a thread that became read-only during a voice session.
-    await prepareSession(sessionId, target !== "thread/realtime/stop");
+    await prepareSession(sessionId);
     return client.connection.sendRequest(target, {
         ...data,
         threadId: sessionId,

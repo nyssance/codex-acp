@@ -334,7 +334,6 @@ type HistoryReplayState = {
 
 export interface SessionState extends SessionIndexTitleState, SessionOptionState {
     sessionId: string,
-    readOnly?: boolean;
     lineage?: SessionMetadata["lineage"];
     instructions?: SessionInstructions;
     /** The active turn: its completion, errors and stop reason are matched against this id. */
@@ -1190,7 +1189,6 @@ export class CodexAcpServer {
         const ready = this.ensureAppServer();
         if (ready) await ready;
         if (method === "_codex/session_retry") {
-            if (typeof params["sessionId"] === "string") this.assertSessionWritable(params["sessionId"]);
             const id = params["sessionId"],
                 turnId = params["turnId"],
                 trigger = params["trigger"];
@@ -1257,9 +1255,8 @@ export class CodexAcpServer {
         const ready = this.ensureAppServer();
         if (ready) await ready;
         return this.runWithProcessCheck(() =>
-            requestCodexNative(this.codexAcpClient.appServerClient, method, params, async (id, writable) => {
+            requestCodexNative(this.codexAcpClient.appServerClient, method, params, async (id) => {
                 const session = this.getSessionState(id);
-                if (writable) this.assertSessionWritable(id);
                 const ready = this.ensureSessionReady(session);
                 if (ready) await ready;
             }),
@@ -1573,12 +1570,6 @@ export class CodexAcpServer {
         throw RequestError.invalidRequest(`Session ${sessionId} is closing`);
     }
 
-    private assertSessionWritable(sessionId: string): void {
-        if (this.sessions.get(sessionId)?.readOnly) {
-            throw RequestError.invalidRequest({codex: {readOnly: true}}, "Thread is open in another Codex client");
-        }
-    }
-
     private sessionIsClosing(sessionId: string): boolean {
         return this.closingSessions.has(sessionId);
     }
@@ -1675,7 +1666,6 @@ export class CodexAcpServer {
                             resumeSubscribed = true;
                         },
                         previousInstructions,
-                        this.protocolVersion === 2,
                         this.liveSessionOptions(this.sessions.get(resumeRequest.sessionId)),
                     );
                 });
@@ -1744,7 +1734,6 @@ export class CodexAcpServer {
         const initialMode = hintedMode ?? optionState.agentMode;
         const sessionState: SessionState = {
             sessionId,
-            readOnly: sessionMetadata.readOnly ?? false,
             ...(sessionMetadata.lineage ? {lineage: sessionMetadata.lineage} : {}),
             ...optionState,
             // A mode the client picked locally before this resume outlives what the thread reports.
@@ -2801,13 +2790,11 @@ export class CodexAcpServer {
 
     /** `session/set_title`; a thread that another Codex client holds is not renamed from here. */
     async setSessionTitle(params: acp.SetSessionTitleRequest): Promise<acp.SetSessionTitleResponse> {
-        this.assertSessionWritable(params.sessionId);
         return this.sessionIndex.setTitle(params);
     }
 
     /** `session/archive` and `session/unarchive`, which `_session/archive` of AIR shares. */
     async setSessionArchived({sessionId}: {sessionId: string}, archived: boolean): Promise<Record<string, never>> {
-        this.assertSessionWritable(sessionId);
         return this.sessionIndex.archiveSession(sessionId, archived);
     }
 
@@ -2838,7 +2825,7 @@ export class CodexAcpServer {
             // Same as `session/cancel`: drop every v2 prompt still queued for this session first.
             this.cancelQueuedV2Prompts(params.sessionId);
             if (sessionState) {
-                if (!sessionState.readOnly) await this.interruptSessionTurn(sessionState, "Close", true);
+                await this.interruptSessionTurn(sessionState, "Close", true);
                 sessionState.promptSuggestions?.invalidate();
             } else {
                 logger.log("Close request received for unknown local session", {sessionId: params.sessionId});
@@ -2897,7 +2884,6 @@ export class CodexAcpServer {
     }
 
     async deleteSession(params: acp.DeleteSessionRequest): Promise<acp.DeleteSessionResponse> {
-        this.assertSessionWritable(params.sessionId);
         const appServer = this.ensureAppServer();
         if (appServer) await appServer;
         logger.log("Deleting session...", {sessionId: params.sessionId});
@@ -3232,7 +3218,6 @@ export class CodexAcpServer {
         force = false,
         rollbackRouting = this.codexAcpClient.providerCatalog,
     ): Promise<void> {
-        this.assertSessionWritable(session.sessionId);
         const target = this.codexAcpClient.providerCatalog.gatewayIdFor(model);
         const current = this.codexAcpClient.providerCatalog.hasGateway(session.authProvider) ? session.authProvider : null;
         if (!force && target === current) return;
@@ -3935,7 +3920,6 @@ export class CodexAcpServer {
     }
 
     async setSessionConfigOption(params: acp.SetSessionConfigOptionRequest): Promise<acp.SetSessionConfigOptionResponse> {
-        this.assertSessionWritable(params.sessionId);
         if (this.providerUpdate && this.codexAcpClient.providerCatalog.active) await this.waitForProviderUpdate();
         this.assertInstructionsReady(params.sessionId);
         logger.log("Set session config option requested", {
@@ -4230,7 +4214,6 @@ export class CodexAcpServer {
      *     {@link performSteeringRequest}.
      */
     async executeOrQueueSteeringRequest(params: SessionSteerRequest, insertion?: V2SteeringPrompt): Promise<SessionSteeringResponse> {
-        this.assertSessionWritable(params.sessionId);
         this.assertInstructionsReady(params.sessionId);
         const reservation = insertion === undefined && params._meta?.steering?.idleBehavior !== "promptRequired"
             ? this.acquireTurnStartReservation(params.sessionId) : undefined;
@@ -4683,7 +4666,6 @@ export class CodexAcpServer {
                     ? {
                           codex: {
                               ...sessionState.lineage,
-                              ...(sessionState.readOnly ? {readOnly: true, reason: "active_writer"} : {}),
                           },
                       }
                     : {}),
@@ -4937,7 +4919,6 @@ export class CodexAcpServer {
         const savedTitle = normalizeSessionTitle(thread.name);
         const sessionState: SessionState = {
             sessionId,
-            readOnly: sessionMetadata.readOnly ?? false,
             ...(sessionMetadata.lineage ? {lineage: sessionMetadata.lineage} : {}),
             ...optionState,
             // A mode the client picked locally before this load outlives what the thread reports.
@@ -6221,7 +6202,6 @@ export class CodexAcpServer {
     promptV2(params: acpV2.PromptRequest, signal?: AbortSignal): Promise<acpV2.PromptResponse> {
         try {
             const {sessionId, idempotencyKey} = params;
-            this.assertSessionWritable(sessionId);
             this.assertInstructionsReady(sessionId);
             if (this.clientDelivery.sessionSetupReady(sessionId)) {
                 throw new RequestError(-32002, `Session ${sessionId} is not active`, {sessionId});
@@ -7373,7 +7353,6 @@ export class CodexAcpServer {
             return;
         }
         if (this.isRestrictedChild(params.sessionId)) return;
-        this.assertSessionWritable(params.sessionId);
         this.activePrompts.get(params.sessionId)?.requestClientCancel();
         const sessionState = this.sessions.get(params.sessionId);
         if (!sessionState) {

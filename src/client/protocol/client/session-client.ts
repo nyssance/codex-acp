@@ -890,7 +890,7 @@ export class SessionClient<State extends ClientState = ClientState> {
             this.publishSession({
                 ...this.sessions.get(id),
                 cwd,
-                readOnly: this.resumeReadOnly(response),
+                readOnly: false,
                 ...sessionSetupOf(response),
                 error: null,
             });
@@ -1338,11 +1338,6 @@ export class SessionClient<State extends ClientState = ClientState> {
             from: cursor.type === "start" ? "start" : cursor.after,
             replayFrom: cursor,
         };
-    }
-
-    /** `session/resume` answered from a read path because another client holds the writer. */
-    protected resumeReadOnly(_response: acp.ResumeSessionResponse): boolean {
-        return false;
     }
 
     protected beforeReplay(_id: string): void {}

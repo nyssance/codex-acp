@@ -83,12 +83,6 @@ export type CodexClientState = ClientState & {
     historyNavigation: Record<string, HistoryNavigationState>;
 };
 
-/** `session/resume` answered from the read path because another Codex client holds the writer. */
-function isReadOnlyResume(response: acp.ResumeSessionResponse): boolean {
-    const codex = (response._meta as {codex?: {readOnly?: unknown}} | undefined)?.codex;
-    return codex?.readOnly === true;
-}
-
 function isActiveWriterError(error: unknown): boolean {
     const data = error && typeof error === "object" && "data" in error ? error.data : null;
     return !!data && typeof data === "object" && "reason" in data && data.reason === "thread_active_writer";
@@ -431,10 +425,6 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
     /** With history browsing the resume carries no replay; the first page is read instead. */
     protected override replayPlan(agent: Agent, session: Session): ReplayPlan {
         return this.historyCapability("browse") ? {from: 0} : super.replayPlan(agent, session);
-    }
-
-    protected override resumeReadOnly(response: acp.ResumeSessionResponse): boolean {
-        return isReadOnlyResume(response);
     }
 
     /** Pending history reads and the loaded-turn index of a session; its navigation epoch is the caller's. */

@@ -918,8 +918,8 @@ describe('Session lifecycle over ACP v2', () => {
     });
 });
 
-describe("ALwith read-only ownership", () => {
-    it.each([null, "start"] as const)("opens a foreign writer with replayFrom %s without mutating or cancelling it", async (replayFrom) => {
+describe("a thread another Codex client writes", () => {
+    it.each([null, "start"] as const)("refuses a resume with replayFrom %s and installs no session", async (replayFrom) => {
         const client = await connectV2Client({
             failMethod: {
                 method: "thread/resume",
@@ -927,38 +927,19 @@ describe("ALwith read-only ownership", () => {
             },
         });
         try {
-            const response = await client.connection.agent.request(acpV2.methods.agent.session.resume, {
+            // The client shows the conversation read-only from its history; the adapter opens nothing.
+            await expect(client.connection.agent.request(acpV2.methods.agent.session.resume, {
                 sessionId,
                 cwd,
                 replayFrom: replayFrom === null ? null : {type: "start"},
-            });
-            expect(response._meta).toMatchObject({
-                codex: {readOnly: true, reason: "active_writer"},
-            });
+            })).rejects.toMatchObject({code: -32600, data: {reason: "thread_active_writer", threadId: sessionId}});
             await expect(
                 client.connection.agent.request(acpV2.methods.agent.session.prompt, {
                     sessionId,
                     prompt: [{type: "text", text: "must not send"}],
                 }),
-            ).rejects.toThrow("another Codex client");
-            await expect(
-                client.connection.agent.request(acpV2.methods.agent.session.setConfigOption, {
-                    sessionId,
-                    configId: "mode",
-                    type: "id",
-                    value: "read-only",
-                }),
-            ).rejects.toThrow("another Codex client");
-            await expect(client.agent().cancel({sessionId})).rejects.toThrow("another Codex client");
-            await expect(client.connection.agent.request(acpV2.methods.agent.session.delete, {sessionId})).rejects.toThrow("another Codex client");
-            for (const method of [acpV2.methods.agent.session.archive, acpV2.methods.agent.session.unarchive]) {
-                await expect(client.connection.agent.request(method, {sessionId})).rejects.toThrow("another Codex client");
-            }
-            await expect(client.connection.agent.request(acpV2.methods.agent.session.setTitle, {sessionId, title: "forbidden rename"})).rejects.toThrow("another Codex client");
-            expect(client.codexRequests.some((request) => ["thread/delete", "thread/archive", "thread/unarchive", "thread/name/set"].includes(request.method))).toBe(false);
-
-            await client.connection.agent.request(acpV2.methods.agent.session.close, {sessionId});
-            expect(client.codexRequests.some((request) => request.method === "thread/unsubscribe")).toBe(false);
+            ).rejects.toThrow();
+            expect(client.codexRequests.some((request) => ["turn/start", "thread/unsubscribe"].includes(request.method))).toBe(false);
         } finally {
             client.connection.close();
         }
