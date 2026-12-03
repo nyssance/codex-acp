@@ -155,6 +155,10 @@ async function connectV2Client(options?: {
             return {config: {default_permissions: options.defaultPermissionProfileId}, origins: {}, layers: []};
         }
         const response = codexResponse(method, options?.replayTurns, options?.thread);
+        // Codex answers a read with the thread that was asked for.
+        if (method === "thread/read" && options?.thread?.id === undefined) {
+            (response["thread"] as Thread).id = (params as {threadId: string}).threadId;
+        }
         if (options?.serviceTier !== undefined) {
             if (["thread/start", "thread/resume", "thread/fork"].includes(method)) {
                 response["serviceTier"] = options.serviceTier;

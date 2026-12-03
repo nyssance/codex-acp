@@ -224,9 +224,10 @@ describe("PermissionLifecycleContext", () => {
         const requests: Array<{toolCall: {toolCallId: string}}> = [];
         const connection = {
             request: vi.fn().mockImplementation((_method, request) => {
-                if (v2) expect(toV2RequestPermissionRequest(request).title).toBe(
-                    request.toolCall.toolCallId === "correlated-call" ? "Allow?" : "MCP tool call approval",
-                );
+                if (v2) expect(toV2RequestPermissionRequest(request)).toMatchObject({
+                    title: "Run MCP tool?",
+                    ...(request.toolCall.toolCallId === "correlated-call" ? {description: "Allow?"} : {}),
+                });
                 requests.push(request);
                 return Promise.resolve({outcome: {outcome: "selected", optionId: "cancel"}});
             }),

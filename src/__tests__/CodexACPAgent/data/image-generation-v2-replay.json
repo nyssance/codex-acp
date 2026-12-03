@@ -20,12 +20,15 @@
         "type": "content"
       }
     ],
+    "locations": null,
+    "rawInput": null,
     "rawOutput": {
       "status": "completed",
       "revisedPrompt": null,
       "result": "iVBORw0KGgo=",
       "savedPath": "/workspace/generated/square.png"
     },
+    "capabilities": null,
     "_meta": {
       "codex": {
         "historyReplay": true,

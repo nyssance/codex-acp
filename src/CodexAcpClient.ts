@@ -69,6 +69,7 @@ import type {
     ThreadSourceKind,
     ThreadItem,
     ThreadItemEntry,
+    ThreadItemsListResponse,
     Turn,
     TurnCompletedNotification,
     TurnSteerResponse,
@@ -80,6 +81,7 @@ import {createCodexCollaborationMode} from "./CollaborationModeConfig";
 import type {ModeKind} from "./app-server/ModeKind";
 import {arePathBasenamesEqual, arePathsEqual, isAbsolutePathLike, isAbsoluteProtocolPath} from "./PathUtils";
 import {CodexSubagentSubscriptions} from "./subagents/CodexSubagentSubscriptions";
+import type {SubagentProtocol} from "./subagents/AcpSubagents";
 import {isRewindableThread} from "./SessionRewind";
 import {forkSession as runForkSession, type SessionForkDependencies} from "./SessionFork";
 import type {SessionMetadata, SessionMetadataWithThread, SessionOptionMetadata} from "./SessionMetadata";
@@ -834,6 +836,7 @@ export class CodexAcpClient {
             this.providerCatalog.selectionId(response.model, response.modelProvider),
             response.reasoningEffort,
         ).toString();
+        const sessionTitle = normalizeSessionTitle(response.thread.name);
         return {
             sessionId: request.sessionId,
             readOnly: response.readOnly,
@@ -844,8 +847,10 @@ export class CodexAcpClient {
             // Codex sends no thread/settings/updated on a resume. The response holds the mode.
             ...this.resumedSessionOptions(response, defaultPermissionProfileId, live),
             threadStatus: response.thread.status,
-            sessionTitle: normalizeSessionTitle(listedSessionTitle(response.thread)),
+            sessionTitle,
+            sessionPreviewTitle: sessionTitle === null ? normalizeSessionTitle(listedSessionTitle(response.thread)) : null,
             rewindable: isRewindableThread(response.thread),
+            rolloutPath: response.thread.path,
             modelProvider: route.gatewayId ?? (await this.getResumeModelProvider()),
             permissionProfile: response.permissionProfile,
             threadApprovalsReviewer: response.threadApprovalsReviewer,
@@ -997,18 +1002,7 @@ export class CodexAcpClient {
             // A legacy store reads the whole history in one request.
             const legacy = (await this.codexClient.threadReadWithHistory(response.thread.id)).thread;
             thread = {...legacy, turns: []};
-            history = oneItemPage(
-                legacy.turns.flatMap<ThreadItemEntry>(turn =>
-                    allowReadOnly
-                        ? replayEntriesOfTurn(turn)
-                        : turn.items.map(item => ({
-                            turnId: turn.id,
-                            item,
-                            startedAtMs: null,
-                            completedAtMs: null,
-                        })),
-                ),
-            );
+            history = allowReadOnly ? oneItemPage(legacy.turns.flatMap(replayEntriesOfTurn)) : legacyHistoryEntries(legacy.turns);
         }
         if (allowReadOnly && !response.readOnly && response.rollout && response.thread.historyMode === "paginated") {
             history = withReplayTurnMetadata(
@@ -1037,6 +1031,7 @@ export class CodexAcpClient {
             threadApprovalsReviewer: response.threadApprovalsReviewer,
             thread,
             rewindable: isRewindableThread(response.thread),
+            rolloutPath: response.thread.path,
             threadStatus: response.thread.status,
             history,
             additionalDirectories,
@@ -1044,6 +1039,40 @@ export class CodexAcpClient {
             ...(instructions ? {instructions} : {}),
             ...permissionProfileMetadata,
         };
+    }
+
+    async readSessionHistoryMetadata(sessionId: string): Promise<Thread> {
+        const {thread} = await this.codexClient.threadRead({threadId: sessionId});
+        if (thread.id !== sessionId) throw sessionNotFoundRequestError(sessionId);
+        return {...thread, turns: []};
+    }
+
+    /**
+     * Reads durable session history through the read-only Codex app-server API without
+     * resuming the thread or acquiring its active-writer lock.
+     */
+    async readSessionHistory(
+        sessionId: string,
+        metadata?: Thread,
+        observeLastPage?: (page: ThreadItemsListResponse) => void,
+    ): Promise<{
+        thread: Thread;
+        history: AsyncIterable<ThreadItemEntry[]>;
+    }> {
+        metadata ??= await this.readSessionHistoryMetadata(sessionId);
+        if (metadata.historyMode === "paginated") {
+            const history = this.codexClient.threadItemEntryPages(metadata.id, {allowUnmaterialized: true, observeLastPage});
+            return {thread: metadata, history};
+        }
+        try {
+            const legacy = (await this.codexClient.threadReadWithHistory(metadata.id)).thread;
+            const thread: Thread = {...legacy, turns: []};
+            const history = legacyHistoryEntries(legacy.turns);
+            return {thread, history};
+        } catch (error) {
+            if (!isThreadNotMaterializedError(error)) throw error;
+            return {thread: {...metadata, turns: []}, history: noItems()};
+        }
     }
 
     /**
@@ -1078,16 +1107,7 @@ export class CodexAcpClient {
             const legacy = await this.codexClient.threadRead({threadId: sessionId, includeTurns: true});
             const turn = legacy.thread.turns[index];
             return turn
-                ? oneItemPage<ThreadItemEntry>(
-                      includeReplayMetadata
-                          ? replayEntriesOfTurn(turn)
-                          : turn.items.map(item => ({
-                              turnId: turn.id,
-                              item,
-                              startedAtMs: null,
-                              completedAtMs: null,
-                          })),
-                  )
+                ? withoutDuplicateReviewText(includeReplayMetadata ? oneItemPage(replayEntriesOfTurn(turn)) : legacyHistoryEntries([turn]))
                 : null;
         }
         let first = 0;
@@ -1101,7 +1121,7 @@ export class CodexAcpClient {
             const turn = page[index - first];
             if (turn) {
                 const entries = this.codexClient.threadItemEntryPages(sessionId, {turnId: turn.id});
-                return includeReplayMetadata ? withReplayTurnMetadata(entries, oneItemPage([turn])) : entries;
+                return withoutDuplicateReviewText(includeReplayMetadata ? withReplayTurnMetadata(entries, oneItemPage([turn])) : entries);
             }
             first += page.length;
         }
@@ -1196,14 +1216,14 @@ export class CodexAcpClient {
     }
 
     /** Lazy history reads let the caller restore verified live delivery before reading snapshots. */
-    async readSubagentHistory(threadId: string): Promise<{thread: Thread; items: AsyncIterable<RecordedSubagentEntry[]>}> {
+    async readSubagentHistory(threadId: string, requireOutcome = false): Promise<{thread: Thread; items: AsyncIterable<RecordedSubagentEntry[]>}> {
         const {thread} = await this.codexClient.threadRead({threadId});
         if (thread.id !== threadId) throw new Error("Subagent history metadata names a different thread");
         return {
             thread,
-            items: thread.historyMode === "legacy"
+            items: withoutDuplicateReviewText(thread.historyMode === "legacy"
                 ? legacySubagentItems(this.codexClient, threadId)
-                : paginatedSubagentItems(this.codexClient, threadId),
+                : paginatedSubagentItems(this.codexClient, threadId, requireOutcome)),
         };
     }
 
@@ -1338,6 +1358,7 @@ export class CodexAcpClient {
             collaborationMode: this.getCollaborationMode(response.thread.id),
             ...(response.thread.status?.type === "active" ? {threadStatus: response.thread.status} : {}),
             rewindable: isRewindableThread(response.thread),
+            rolloutPath: response.thread.path,
             modelProvider: route.gatewayId ?? (await this.getResumeModelProvider()),
             currentServiceTier: response.serviceTier ?? null,
             permissionProfile: response.activePermissionProfile?.id,
@@ -1893,7 +1914,7 @@ export class CodexAcpClient {
         eventHandler: (result: ServerNotification) => void | Promise<void>,
         approvalHandler: ApprovalHandler,
         elicitationHandler: ElicitationHandler,
-        supportsSubagents: boolean,
+        subagentProtocol: SubagentProtocol,
         observeInteraction: (result: ServerNotification) => void | Promise<void>,
         waitForChildSession: (childThreadId: string) => Promise<string | null>,
         withUserAction?: import("./subagents/CodexSubagentSubscriptions").SubagentInteraction,
@@ -1904,7 +1925,7 @@ export class CodexAcpClient {
         };
         this.subagents.subscribe({
             rootSessionId: sessionId,
-            supportsSubagents,
+            subagentProtocol,
             dispatch,
             handleNotification: eventHandler,
             enqueueInteraction: (event) => {
@@ -2667,6 +2688,49 @@ async function* oneItemPage<T>(items: T[]): AsyncGenerator<T[]> {
     if (items.length > 0) yield items;
 }
 
+function legacyHistoryEntries(turns: Turn[]): AsyncIterable<ThreadItemEntry[]> {
+    return oneItemPage(turns.flatMap(turn => turn.items.map(item => ({
+        item, turnId: turn.id, startedAtMs: null, completedAtMs: null,
+    }))));
+}
+
+/** Codex writes the assistant result immediately after the review exit, sometimes on the next page. Older rollouts have only the exit. */
+export async function* withoutDuplicateReviewText<T extends ThreadItemEntry | RecordedSubagentEntry>(
+    pages: AsyncIterable<T[]>,
+): AsyncGenerator<T[]> {
+    let pending: {
+        entry: T;
+        turnId: string | undefined;
+        item: Extract<ThreadItem, {type: "exitedReviewMode"}>;
+    } | null = null;
+    for await (const page of pages) {
+        const entries: T[] = [];
+        for (const entry of page) {
+            if (pending !== null) {
+                const paired = "item" in entry && entry.turnId === pending.turnId
+                    && entry.item.type === "agentMessage" && (!("completed" in entry) || entry.completed)
+                    && replacesReviewText(pending.item.review, entry.item.text);
+                entries.push(paired ? {...pending.entry, item: {...pending.item, review: ""}} : pending.entry);
+                pending = null;
+            }
+            if ("item" in entry && entry.item.type === "exitedReviewMode" && entry.item.review.trim()) {
+                pending = {entry, turnId: entry.turnId, item: entry.item};
+            } else {
+                entries.push(entry);
+            }
+        }
+        if (entries.length > 0) yield entries;
+    }
+    if (pending !== null) yield [pending.entry];
+}
+
+function replacesReviewText(review: string, message: string): boolean {
+    const findings = review.trim();
+    const text = message.trim();
+    // Interrupted reviews pair Codex's empty-result placeholder with an assistant message explaining the interruption.
+    return text.length > 0 && (text === findings || findings === "Reviewer failed to output a response.");
+}
+
 async function* legacySubagentItems(client: CodexAppServerClient, threadId: string): AsyncGenerator<RecordedSubagentEntry[]> {
     const {thread} = await client.threadRead({threadId, includeTurns: true});
     if (thread.id !== threadId) throw new Error("Subagent history names a different thread");
@@ -2677,7 +2741,7 @@ async function* legacySubagentItems(client: CodexAppServerClient, threadId: stri
     if (turn) yield [{turn}];
 }
 
-async function* paginatedSubagentItems(client: CodexAppServerClient, threadId: string): AsyncGenerator<RecordedSubagentEntry[]> {
+async function* paginatedSubagentItems(client: CodexAppServerClient, threadId: string, requireOutcome: boolean): AsyncGenerator<RecordedSubagentEntry[]> {
     for await (const page of client.threadItemEntryPages(threadId)) {
         yield page.map(({item, turnId, completedAtMs}) => ({
             item, turnId, completed: recordedItemCompleted(item, completedAtMs !== null),
@@ -2687,6 +2751,7 @@ async function* paginatedSubagentItems(client: CodexAppServerClient, threadId: s
         const {data} = await client.threadTurnsList({threadId, limit: 1, sortDirection: "desc", itemsView: "notLoaded"});
         if (data[0]) yield [{turn: data[0]}];
     } catch (error) {
+        if (requireOutcome) throw error;
         logger.error(`Failed to read recorded outcome for subagent ${threadId}`, error);
         yield [{turn: null}];
     }

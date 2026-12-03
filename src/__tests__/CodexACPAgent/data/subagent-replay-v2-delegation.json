@@ -2,6 +2,44 @@
   {
     "sessionId": "thread-1",
     "update": {
+      "toolCallId": "failed-spawn",
+      "_meta": null,
+      "sessionUpdate": "tool_call_update"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "toolCallId": "failed-spawn",
+      "name": null,
+      "title": "spawnAgent",
+      "kind": "other",
+      "status": "failed",
+      "content": null,
+      "locations": null,
+      "rawInput": {
+        "prompt": null,
+        "senderThreadId": "thread-1",
+        "receiverThreadIds": [],
+        "agentsStates": {},
+        "model": null,
+        "reasoningEffort": null,
+        "status": "failed"
+      },
+      "rawOutput": null,
+      "capabilities": null,
+      "_meta": {
+        "codex": {
+          "historyReplay": true,
+          "turnId": "child-turn"
+        }
+      },
+      "sessionUpdate": "tool_call_update"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
       "sessionId": "thread-1:subagent:worker",
       "capabilities": {},
       "_meta": {
@@ -83,6 +121,65 @@
   {
     "sessionId": "thread-1:subagent:worker",
     "update": {
+      "messageId": "reply:to:thread-1",
+      "senderSessionId": "thread-1:subagent:worker",
+      "recipientSessionId": "thread-1",
+      "content": [
+        {
+          "text": "Found the cause",
+          "type": "text"
+        }
+      ],
+      "sessionUpdate": "session_message"
+    }
+  },
+  {
+    "sessionId": "thread-1:subagent:worker",
+    "update": {
+      "toolCallId": "reply",
+      "_meta": null,
+      "sessionUpdate": "tool_call_update"
+    }
+  },
+  {
+    "sessionId": "thread-1:subagent:worker",
+    "update": {
+      "toolCallId": "reply",
+      "name": null,
+      "title": "sendMessage",
+      "kind": "other",
+      "status": "completed",
+      "content": [
+        {
+          "sessionId": "thread-1",
+          "type": "session"
+        }
+      ],
+      "locations": null,
+      "rawInput": {
+        "prompt": "Found the cause",
+        "senderThreadId": "worker",
+        "receiverThreadIds": [
+          "thread-1"
+        ],
+        "agentsStates": {},
+        "model": null,
+        "reasoningEffort": null,
+        "status": "completed"
+      },
+      "rawOutput": null,
+      "capabilities": null,
+      "_meta": {
+        "codex": {
+          "historyReplay": true
+        }
+      },
+      "sessionUpdate": "tool_call_update"
+    }
+  },
+  {
+    "sessionId": "thread-1:subagent:worker",
+    "update": {
       "messageId": "task-2",
       "recipientSessionId": "thread-1:subagent:worker",
       "content": [
@@ -108,7 +205,7 @@
     "update": {
       "messageId": "second",
       "content": {
-        "text": "Second answer",
+        "text": "[file.ts](/worktrees/worker/file.ts)",
         "type": "text"
       },
       "_meta": {
@@ -159,6 +256,7 @@
     "sessionId": "thread-1",
     "update": {
       "toolCallId": "sendInput",
+      "name": null,
       "title": "sendInput",
       "kind": "other",
       "status": "completed",
@@ -168,6 +266,7 @@
           "type": "session"
         }
       ],
+      "locations": null,
       "rawInput": {
         "prompt": "Also check Windows",
         "senderThreadId": "thread-1",
@@ -179,6 +278,8 @@
         "reasoningEffort": null,
         "status": "completed"
       },
+      "rawOutput": null,
+      "capabilities": null,
       "_meta": {
         "codex": {
           "historyReplay": true,
@@ -200,6 +301,7 @@
     "sessionId": "thread-1",
     "update": {
       "toolCallId": "wait",
+      "name": null,
       "title": "wait",
       "kind": "other",
       "status": "completed",
@@ -209,6 +311,7 @@
           "type": "session"
         }
       ],
+      "locations": null,
       "rawInput": {
         "prompt": null,
         "senderThreadId": "thread-1",
@@ -220,6 +323,8 @@
         "reasoningEffort": null,
         "status": "completed"
       },
+      "rawOutput": null,
+      "capabilities": null,
       "_meta": {
         "codex": {
           "historyReplay": true,

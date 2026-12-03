@@ -104,7 +104,7 @@ const reviewReplayTurns: Thread["turns"] = [
         durationMs: null,
         items: [
             {type: "enteredReviewMode", id: "review-entered", review: "Review the diff"},
-            {type: "exitedReviewMode", id: "review-exited", review: "Looks good"},
+            {type: "exitedReviewMode", id: "review-exited", review: "Review complete."},
             {
                 type: "agentMessage",
                 id: "review-summary",
@@ -169,6 +169,24 @@ const reviewReplayTurns: Thread["turns"] = [
             },
         ],
     },
+    // A reply in a later turn can independently repeat an earlier review's findings.
+    {
+        ...createTurn("completed", "legacy-review"),
+        itemsView: "full",
+        items: [{type: "exitedReviewMode", id: "legacy-exit", review: "Earlier finding."}],
+    },
+    {
+        ...createTurn("completed", "later-turn"),
+        itemsView: "full",
+        items: [
+            {type: "agentMessage", id: "later-reply", text: "Earlier finding.",
+                phase: null, moderation: null, memoryCitation: null, delivery: null, questions: null},
+            {type: "exitedReviewMode", id: "interrupted-exit", review: "Reviewer failed to output a response."},
+            {type: "agentMessage", id: "interrupted-reply", text: "Review was interrupted. Please re-run /review and wait for it to complete.",
+                phase: null, moderation: null, memoryCitation: null, delivery: null, questions: null},
+            {type: "exitedReviewMode", id: "last-exit", review: "Final finding."},
+        ],
+    },
 ];
 
 /**
@@ -214,7 +232,8 @@ function codexResponse(
                 modelProvider: "openai",
                 reasoningEffort: "medium",
                 serviceTier: null,
-                itemsBackwardsCursor: paginated ? "last" : null,
+                // Codex names an item cursor only when the thread recorded an item.
+                itemsBackwardsCursor: paginated && entries.length > 0 ? "last" : null,
                 turnsBackwardsCursor: paginated ? "last-turn" : null,
             };
         case "thread/read":
@@ -365,8 +384,8 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
         }
     });
 
-    it('gives review-mode chunks a stable messageId, hides only the minted-after reviewer prompt, and primes every replayed chunk', async () => {
-        const {connection, updates} = await connectV2Client({replayTurns: reviewReplayTurns});
+    it.each([false, true])('replays review findings with stable ids and hides the reviewer prompt (paginated: %s)', async paginated => {
+        const {connection, updates, codexMethods} = await connectV2Client({replayTurns: reviewReplayTurns, paginated});
         closeClient = () => connection.close();
 
         await connection.agent.request(acpV2.methods.agent.session.resume, {
@@ -375,10 +394,13 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
             replayFrom: {type: "start"},
         });
 
-        const messages = updates.filter(({update}) => update.sessionUpdate.endsWith("_message_chunk")
-        || update.sessionUpdate === "agent_message"
-        || update.sessionUpdate.endsWith("_thought_chunk")
-        || update.sessionUpdate === "agent_thought");
+        const messages = updates.filter(({update}) => (
+            update.sessionUpdate.endsWith("_message_chunk")
+            || update.sessionUpdate === "agent_message"
+            || update.sessionUpdate.endsWith("_thought_chunk")
+            || update.sessionUpdate === "agent_thought"
+        ));
+        expect(codexMethods().includes("thread/items/list")).toBe(paginated);
         for (const {update} of messages) {
             if (update._meta === null) {
                 expect(["agent_message", "agent_thought"]).toContain(update.sessionUpdate);
@@ -489,33 +511,13 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
             }
             expect(metadata(update => acpV2.SessionUpdate.isToolCallUpdate(update) && update.toolCallId === "mcp"))
                 .toEqual([null, {is_mcp_tool_call: true}]);
+            expect(current).toContainEqual(expect.objectContaining({sessionUpdate: "tool_call_update", toolCallId: "mcp",
+                title: "docs: lookup", rawInput: {server: "docs", tool: "lookup", arguments: {}}}));
             expect(metadata(update => acpV2.SessionUpdate.isCompactionUpdate(update) && update.compactionId === "compaction")).toEqual([null]);
         }
     });
 
-    it('hides the reviewer prompt the same way when the history arrives one item per page', async () => {
-        const replay = async (paginated: boolean) => {
-            const {connection, updates, codexMethods} = await connectV2Client({replayTurns: reviewReplayTurns, paginated});
-            try {
-                await connection.agent.request(acpV2.methods.agent.session.resume, {
-                    sessionId,
-                    cwd,
-                    replayFrom: {type: "start"},
-                });
-                expect(codexMethods().includes("thread/items/list")).toBe(paginated);
-                return messageIdSequence(updates);
-            } finally {
-                connection.close();
-            }
-        };
-
-        const paged = await replay(true);
-        expect(paged).not.toContainEqual(["user_message_chunk", "reviewer-prompt"]);
-        expect(paged).toContainEqual(["user_message_chunk", "ordinary-prompt"]);
-        expect(paged).toEqual(await replay(false));
-    });
-
-    it('leaves the reviewer prompt visible on v1 (regression pin: hiding is v2 only)', async () => {
+    it('keeps the reviewer prompt visible and replays the review body once on v1', async () => {
         const fixture = createCodexMockTestFixture();
         const agent = fixture.getCodexAcpAgent();
         const codexAcpClient = fixture.getCodexAcpClient();
@@ -547,16 +549,20 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
         await agent.initialize({protocolVersion: 1});
         await agent.loadSession({sessionId, cwd, mcpServers: []});
 
-        const userChunkTexts = fixture.getAcpConnectionEvents([])
+        const updates = fixture.getAcpConnectionEvents([])
             .filter((event) => event.method === "sessionUpdate")
-            .map((event) => event.args[0].update)
-            .filter((update: {sessionUpdate: string}) => update.sessionUpdate === "user_message_chunk")
-            .map((update: {content: {type: string; text?: string}}) => (
-                update.content.type === "text" ? update.content.text : null
-            ));
-
-        // v1 is unchanged by the hiding rule: both userMessages, including the reviewer prompt, replay.
-        expect(userChunkTexts).toEqual(["Please review my changes", "Reply with just OK."]);
+            .map((event) => event.args[0].update);
+        const texts = (kind: "agent_message_chunk" | "user_message_chunk") =>
+            updates.filter(update => update.sessionUpdate === kind).map(update => update.content.text);
+        expect(texts("user_message_chunk")).toEqual(["Please review my changes", "Reply with just OK."]);
+        expect(texts("agent_message_chunk")).toEqual([
+            "Entered review mode: Review the diff\n\n", "Exited review mode.\n\n", "Review complete.",
+            "OK",
+            "Entered review mode: Second review\n\n", "Exited review mode: All good\n\n", "Second review complete.",
+            "Exited review mode: Earlier finding.\n\n", "Earlier finding.",
+            "Exited review mode.\n\n", "Review was interrupted. Please re-run /review and wait for it to complete.",
+            "Exited review mode: Final finding.\n\n",
+        ]);
     });
 });
 

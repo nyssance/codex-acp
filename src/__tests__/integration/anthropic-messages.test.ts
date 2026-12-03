@@ -64,7 +64,8 @@ describeIntegration("integration: a gateway that speaks Anthropic Messages", () 
             await agent.connection.request("session/set_config_option", {sessionId, configId: "model", value: "gateway:anthropic:gpt-5.5"});
             expect((await sendPrompt(agent, sessionId, "hello")).stopReason).toBe("end_turn");
             expect(agent.readText(sessionId)).toContain("answered-by-messages");
-            expect(mock.requests).toHaveLength(0);
+            // The session title is generated on the default provider during the turn.
+            expect(mock.promptRequests).toHaveLength(0);
             expect(messages.requests).toHaveLength(1);
             const request = messages.requests[0]!;
             expect(request.path).toBe("/v1/messages");

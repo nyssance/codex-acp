@@ -24,6 +24,7 @@
           "type": "content"
         }
       ],
+      "locations": null,
       "rawInput": {
         "questions": [
           {
@@ -39,6 +40,7 @@
           "answer": "Staging\n\nbut only for now"
         }
       ],
+      "capabilities": null,
       "_meta": {
         "codex": {
           "historyReplay": true,

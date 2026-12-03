@@ -87,7 +87,7 @@ describeIntegration("integration: ACP v2 foreground state", () => {
                     value: `gateway:recovery:${INTEGRATION_MODEL_ID.model}`,
                 });
                 const offset = updates.length;
-                mock.enqueue(textResponse("provider-recovered"), textResponse("Provider recovery test"));
+                mock.enqueue(textResponse("provider-recovered"));
                 await connection.agent.request(acpV2.methods.agent.session.prompt, {
                     sessionId: failedSession.sessionId,
                     prompt: [{type: "text", text: "Continue on the new provider"}],
@@ -114,7 +114,7 @@ describeIntegration("integration: ACP v2 foreground state", () => {
             updates.splice(0);
 
             const {sessionId} = await connection.agent.request(acpV2.methods.agent.session.new, {cwd});
-            mock.enqueue(textResponse("v2-", "foreground-ok"), textResponse("V2 foreground test"));
+            mock.enqueue(textResponse("v2-", "foreground-ok"));
             const {messageId} = await connection.agent.request(acpV2.methods.agent.session.prompt, {
                 sessionId,
                 prompt: [{type: "text", text: "Reply with v2-foreground-ok"}],
