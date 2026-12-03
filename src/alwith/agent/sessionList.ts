@@ -54,6 +54,7 @@ export async function standardSessionRow(
         _meta: {
             codex: {
                 projectId: thread.projectId ?? null,
+                createdAt: new Date(thread.createdAt * 1000).toISOString(),
                 nativeSessionId: thread.sessionId,
                 forkedFromId: thread.forkedFromId,
             },

@@ -269,10 +269,13 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
     protected override summaryOf(info: acp.SessionInfo): SessionSummary {
         const codex = info._meta?.codex;
         const archived = info.archived === true;
+        const createdAt = typeof codex === "object" && codex !== null ? (codex as {createdAt?: unknown}).createdAt : null;
+        if (createdAt !== undefined && createdAt !== null && (typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt)))) throw new Error("Invalid Codex creation time");
         const projectId = typeof codex === "object" && codex !== null ? (codex as {projectId?: unknown}).projectId : null;
         if (projectId !== undefined && projectId !== null && typeof projectId !== "string") throw new Error("Invalid Codex project ID");
         return {
             ...super.summaryOf(info),
+            createdAt: createdAt ?? null,
             archived,
             projectId: projectId ?? null,
         };

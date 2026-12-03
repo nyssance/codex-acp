@@ -233,3 +233,11 @@ the UTF-8 JSON item, its SHA-256 `fragmentDigest`, zero-based `fragmentPart`, an
 advance the item cursor. This preserves message IDs, tool patches, media and omissions.
 A changed item fails with `history_changed`; discard partial bytes and retry the
 original page. Ordinary item pages have no fragment fields.
+
+### Session creation time
+
+`session/list` reports the engine's original thread creation time as an ISO 8601
+string in `_meta.codex.createdAt`. The client projects this as `SessionSummary.createdAt`
+independently of `updatedAt`; updating or renaming a thread does not change its creation time.
+The session index includes the same field in both list responses and `_session/list/changes` rows.
+Older agents may omit the field. Clients place missing creation times after known times.
