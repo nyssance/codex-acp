@@ -1076,6 +1076,7 @@ export class CodexAcpServer {
                         skills: true,
                         plugins: true,
                         account: true,
+                        rateLimitReset: true,
                         fuzzyFileSearch: true,
                         realtime: {
                             version: 1,

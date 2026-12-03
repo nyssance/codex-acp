@@ -27,6 +27,8 @@ import {readActivityReply} from "./activity-preview";
 import {CodexCapabilitiesClient, type RealtimeEvent, type RealtimeStart} from "./CodexCapabilitiesClient";
 import type {
     AccountReadResponse,
+    ConsumeAccountRateLimitResetCreditParams,
+    ConsumeAccountRateLimitResetCreditResponse,
     FuzzyFileSearchParams,
     FuzzyFileSearchResponse,
     MarketplaceAddParams,
@@ -983,8 +985,15 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
     }
 
     async readRateLimits(): Promise<RateLimitSnapshot> {
-        const response = await this.live().request<RateLimitsResponse>("_codex/rate_limits", {});
-        return response.rateLimits;
+        return (await this.readRateLimitsResponse()).rateLimits;
+    }
+
+    readRateLimitsResponse(): Promise<RateLimitsResponse> {
+        return this.live().request<RateLimitsResponse>("_codex/rate_limits", {});
+    }
+
+    consumeRateLimitResetCredit(params: ConsumeAccountRateLimitResetCreditParams): Promise<ConsumeAccountRateLimitResetCreditResponse> {
+        return this.live().request<ConsumeAccountRateLimitResetCreditResponse>("_codex/rate_limit_reset_credit_consume", params);
     }
 
     /** Fires on every `_codex/rate_limits_updated`; returns the unsubscribe. */

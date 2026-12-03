@@ -31,6 +31,8 @@ export type {
     MarketplaceUpgradeResponse,
     RateLimitWindow,
     RateLimitSnapshot,
+    ConsumeAccountRateLimitResetCreditParams,
+    ConsumeAccountRateLimitResetCreditResponse,
     GetAccountResponse as AccountReadResponse,
     GetAccountRateLimitsResponse as RateLimitsResponse,
 } from "../app-server/v2";
@@ -50,6 +52,7 @@ export type CodexExtensionCapabilities = {
     plugins: boolean;
     rename: boolean;
     account: boolean;
+    rateLimitReset: boolean;
     fuzzyFileSearch: boolean;
     providerCatalog: boolean;
     realtime: boolean;
@@ -72,6 +75,7 @@ export function codexExtensionCapabilities(agent: acp.InitializeResponse | null)
         // The standard `session/set_title` capability.
         rename: agent?.capabilities?.session?.title != null,
         account: flags.account === true,
+        rateLimitReset: flags.rateLimitReset === true,
         fuzzyFileSearch: flags.fuzzyFileSearch === true,
         providerCatalog: flags.providerCatalog === true,
         realtime: versionOf(flags.realtime) === 1,
