@@ -142,9 +142,20 @@ export function prependHistory(current: Session, page: Session, baseline?: Sessi
         if (terminal.exitStatus !== null && terminals[id]!.exitStatus === null) terminals[id] = terminal;
     }
     const pageIds = new Set(page.items.map(identity));
-    const overlap = current.items.findIndex(item => pageIds.has(identity(item)));
-    const prefix = overlap > 0 ? current.items.slice(0, overlap) : [];
-    const prefixIds = new Set(prefix.map(identity));
+    // A bounded page can omit live items between shared anchors. Keep those items
+    // before their next known neighbor instead of moving them behind the entire page.
+    const beforeAnchor = new Map<string, Session["items"]>();
+    let pending: Session["items"] = [];
+    for (const item of current.items) {
+        const key = identity(item);
+        if (!pageIds.has(key)) pending.push(item);
+        else if (pending.length > 0) {
+            beforeAnchor.set(key, pending);
+            pending = [];
+        }
+    }
+    const items = merged.flatMap(item => [...(beforeAnchor.get(identity(item)) ?? []), item]);
+    items.push(...pending);
     return {
         ...current,
         lastStopReason:
@@ -152,7 +163,7 @@ export function prependHistory(current: Session, page: Session, baseline?: Sessi
                 ? page.lastStopReason
                 : current.lastStopReason,
         title: current.title === baseline?.title ? (page.title ?? current.title) : (current.title ?? page.title),
-        items: [...prefix, ...merged, ...current.items.filter(item => !pageIds.has(identity(item)) && !prefixIds.has(identity(item)))],
+        items,
         cursors: [...new Set([...page.cursors, ...current.cursors])],
         clock: Math.max(current.clock, page.clock),
         terminals,

@@ -200,3 +200,25 @@ test("terminal history repairs a running tool without completing other work or m
     });
     expect(prependHistory(merged, stale, merged).terminals.old.exitStatus).toEqual({exitCode: 143});
 });
+
+
+test("a bounded history refresh keeps omitted live steering messages between their shared neighbors", () => {
+    const store = new SessionStore({toolContent: "replace"});
+    store.set(createSession("s", "/work"));
+    for (const id of ["opening", "steer", "reply", "later-steer", "later-reply", "live-tail"]) {
+        const message = {
+            messageId: id,
+            content: [{type: "text" as const, text: id}],
+            _meta: {codex: {turnId: "same-long-running-turn"}},
+        };
+        store.accept("s", id.includes("reply")
+            ? {...message, sessionUpdate: "agent_message"}
+            : {...message, sessionUpdate: "user_message"});
+    }
+    const current = store.get("s");
+    const page = {...current, items: current.items.filter(item => ["opening", "later-steer", "later-reply"].includes(item.id))};
+    const merged = prependHistory(current, page);
+    expect(merged.items).toEqual(current.items);
+    expect(prependHistory(merged, page).items).toEqual(current.items);
+    expect(merged.items[1]).toBe(current.items[1]);
+});
