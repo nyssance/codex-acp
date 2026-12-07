@@ -1,4 +1,4 @@
-import type {AgentMode} from "./AgentMode";
+import type {AgentMode, ModeRequirements} from "./AgentMode";
 import type {ModeKind} from "./app-server/ModeKind";
 import type {
     ApprovalsReviewer,
@@ -21,6 +21,8 @@ export type SessionOptionMetadata = {
     approvalPolicy?: AskForApproval,
     approvalsReviewer?: ApprovalsReviewer,
     permissionProfiles?: PermissionProfileSummary[],
+    /** Null when Codex reports no managed requirements. */
+    modeRequirements?: ModeRequirements | null,
 };
 
 export type SessionMetadata = SessionOptionMetadata & {

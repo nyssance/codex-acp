@@ -73,11 +73,11 @@
         "ajv": "^8.20.0",
         "mcp-hello-world": "^1.1.2",
         "typescript": "^7.0.2",
-        "vitest": "^5.1.1"
+        "vitest": "^5.1.2"
     },
     "dependencies": {
         "@agentclientprotocol/sdk": "^2.12.0",
-        "@openai/codex": "^0.172.0",
+        "@openai/codex": "^0.174.0",
         "cross-spawn": "^7.0.6",
         "diff": "^9.0.0",
         "effect": "^4.1.5",

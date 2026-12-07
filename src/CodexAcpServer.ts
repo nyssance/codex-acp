@@ -161,6 +161,7 @@ import {
     type SessionSteeringResponse,
     type SessionSteerRequest,
 } from "./AcpExtensions";
+import {type KnownModelsRequest, type KnownModelsResponse, knownModelsResponse} from "./KnownModels";
 import {AcpToolCallRenderer} from "./tool-calls/AcpToolCallRenderer";
 import {ClientCapabilities} from "./tool-calls/ClientCapabilities";
 import type {ToolFacts} from "./tool-calls/ToolFacts";
@@ -273,6 +274,7 @@ import {
     AIR_GOAL_KEY,
     AIR_EXTENSION_VERSION_KEY,
     AIR_META_KEY,
+    AIR_KNOWN_MODELS_KEY,
     AIR_SESSION_FAILURE_KEY,
     AIR_SESSION_REWIND_KEY,
     clientSupportsAirCapability,
@@ -1141,6 +1143,7 @@ export class CodexAcpServer {
                 AIR_PLAN_CONTENT_DELTA_KEY,
                 AIR_CODEX_HOOKS_KEY,
                 ...(this.supportsSessionRewind() ? [AIR_SESSION_REWIND_KEY] : []),
+                AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
             ]
             : [
@@ -1148,6 +1151,7 @@ export class CodexAcpServer {
                 AIR_AGENT_FILE_CHANGE_REPORT_KEY,
                 AIR_CUSTOM_INSTRUCTIONS_KEY,
                 AIR_RECOMMENDED_CONFIG_VALUE_KEY,
+                AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
             ];
         return {
@@ -1264,16 +1268,23 @@ export class CodexAcpServer {
     }
 
     async listHooks(cwd: string): Promise<HooksListEntry> {
-        if (this.providerUpdate !== null) await this.waitForProviderUpdate();
-        const appServer = this.ensureAppServer();
-        if (appServer) await appServer;
+        await this.readyForSessionlessRequest();
         return await this.runWithProcessCheck(() => listCodexHooks(this.codexAcpClient.appServerClient, cwd));
     }
 
+    /**
+     * Answers `_providers/models` from the running app-server; see `docs/known-models.md`.
+     * It reads every page of `model/list` with no `modelProvider` and no `includeHidden`, so hidden models are left out,
+     * and it does not narrow the list to a gateway listing.
+     */
+    async listKnownModels(params: KnownModelsRequest): Promise<KnownModelsResponse> {
+        await this.readyForSessionlessRequest();
+        return await this.runWithProcessCheck(async () =>
+            knownModelsResponse(await this.codexAcpClient.fetchCodexModels(), params.candidateModels ?? []));
+    }
+
     async trustHooks(cwd: string, hooks: CodexHookIdentity[]): Promise<{trusted: boolean}> {
-        if (this.providerUpdate !== null) await this.waitForProviderUpdate();
-        const appServer = this.ensureAppServer();
-        if (appServer) await appServer;
+        await this.readyForSessionlessRequest();
         return {trusted: await this.runWithProcessCheck(() => trustCodexHooks(this.codexAcpClient.appServerClient, cwd, hooks))};
     }
 
@@ -3547,6 +3558,16 @@ export class CodexAcpServer {
     }
 
     /**
+     * Waits for a provider update to end and starts a dead app-server again. A request without a session needs the
+     * update to be over, not to succeed: a session that failed to resume does not concern it.
+     */
+    private async readyForSessionlessRequest(): Promise<void> {
+        if (this.providerUpdate !== null) await this.providerUpdate.catch(() => {});
+        const appServer = this.ensureAppServer();
+        if (appServer) await appServer;
+    }
+
+    /**
      * Waits for the provider update in flight. When its app-server died, the request goes on: the failure belongs to
      * the `providers/set` request, and the request restarts the app-server itself. Any other failure fails it, as before.
      */
@@ -4555,7 +4576,8 @@ export class CodexAcpServer {
 
     private createSessionOptionState(metadata: SessionOptionMetadata, previous?: SessionState): SessionOptionState {
         const model = this.findCurrentModel(metadata.models, metadata.currentModelId);
-        const availableAgentModes = AgentMode.all(metadata.permissionProfiles, metadata.approvalPolicy, metadata.approvalsReviewer);
+        const availableAgentModes = AgentMode.all(
+            metadata.permissionProfiles, metadata.approvalPolicy, metadata.approvalsReviewer, metadata.modeRequirements);
         const state: SessionOptionState = {
             currentModelId: metadata.currentModelId,
             availableModels: metadata.models,
@@ -5406,6 +5428,7 @@ export class CodexAcpServer {
                 }
             },
             this.sessionIndex.titleWriter(sessionId),
+            () => this.codexAcpClient.auxiliaryThreadConfig(),
         );
     }
 
@@ -7081,6 +7104,7 @@ export class CodexAcpServer {
                 eventHandler.recordSyntheticTerminalFailure(
                     isProcessExit ? "transport_lost" : "internal_error",
                     sessionState.currentTurnId,
+                    err,
                 );
                 const failureResponse = this.terminalFailurePromptResponse(
                     sessionState,

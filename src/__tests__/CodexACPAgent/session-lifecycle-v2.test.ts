@@ -132,6 +132,7 @@ async function connectV2Client(options?: {
     defaultPermissionProfileId?: string;
     threadList?: (params: {archived?: boolean; cursor: string | null}) => unknown;
     serviceTier?: string | null;
+    requirements?: Record<string, unknown>;
 }) {
     const mocks = createMockConnections();
     const codexRequests: Array<{method: string, params: unknown}> = [];
@@ -150,6 +151,9 @@ async function connectV2Client(options?: {
         if (method === "thread/settings/update") await options?.beforeSettingsUpdate?.();
         if (method === "permissionProfile/list") {
             return {data: options?.permissionProfiles ?? [], nextCursor: null};
+        }
+        if (method === "configRequirements/read" && options?.requirements !== undefined) {
+            return {requirements: options.requirements};
         }
         if (method === "config/read" && options?.defaultPermissionProfileId !== undefined) {
             return {config: {default_permissions: options.defaultPermissionProfileId}, origins: {}, layers: []};
@@ -269,6 +273,16 @@ describe('Session lifecycle over ACP v2', () => {
 
         expect(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID))
             .toMatchObject({type: "select", currentValue: "permission-profile:team-default"});
+    });
+
+    it('offers only the modes that managed requirements allow over v2', async () => {
+        const {connection} = await connectV2Client({requirements: {allowedApprovalsReviewers: ["user"]}});
+        closeClient = () => connection.close();
+
+        const response = await connection.agent.request(acpV2.methods.agent.session.new, {cwd});
+
+        await expect(dump(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID)))
+            .toMatchFileSnapshot('data/session-lifecycle-v2-mode-requirements.json');
     });
 
     describe.each([

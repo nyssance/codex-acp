@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
-import {AgentMode, MODE_CONFIG_ID} from "../../AgentMode";
+import {AgentMode, MODE_CONFIG_ID, type ModeRequirements} from "../../AgentMode";
 import {
     MODEL_CONFIG_ID,
     REASONING_EFFORT_CONFIG_ID,
@@ -49,6 +49,7 @@ async function createSession(
         approvalsReviewer?: "user" | "auto_review";
         permissionProfile?: string;
         threadApprovalsReviewer?: "user" | "auto_review";
+        modeRequirements?: ModeRequirements | null;
     } = {},
 ) {
     const {
@@ -60,6 +61,7 @@ async function createSession(
         approvalsReviewer = "user",
         permissionProfile,
         threadApprovalsReviewer,
+        modeRequirements = null,
     } = options;
     const fixture = createCodexMockTestFixture();
     const codexAcpAgent = fixture.getCodexAcpAgent();
@@ -79,6 +81,7 @@ async function createSession(
         permissionProfiles,
         ...(permissionProfile === undefined ? {} : {permissionProfile}),
         ...(threadApprovalsReviewer === undefined ? {} : {threadApprovalsReviewer}),
+        modeRequirements,
     });
 
     if (clientCapabilities) {
@@ -345,6 +348,49 @@ describe("Session config options", () => {
                 ],
             }),
         ).rejects.toThrow(`Unknown INITIAL_AGENT_MODE: ${initialMode}`);
+    });
+
+    it.each([
+        {name: "auto-review-disallowed", modeRequirements: {allowedApprovalsReviewers: ["user"]}},
+        {name: "never-disallowed", modeRequirements: {allowedApprovalPolicies: ["on-request"]}},
+        {name: "read-only-sandbox", modeRequirements: {allowedSandboxModes: ["read-only"]}},
+        {name: "nothing-allowed", modeRequirements: {allowedApprovalPolicies: ["untrusted"]}},
+    ] satisfies Array<{name: string, modeRequirements: ModeRequirements}>)(
+        "offers only the modes that managed requirements allow: $name",
+        async ({name, modeRequirements}) => {
+            vi.stubEnv("INITIAL_AGENT_MODE", undefined);
+            const {fast} = buildModels();
+            const {response} = await createSession("fast-model[medium]", [fast], {
+                modeRequirements,
+                permissionProfiles: [{id: "team-default", description: null, allowed: true}],
+                approvalPolicy: "never",
+            });
+
+            const modeOption = response.configOptions?.find(option => option.id === MODE_CONFIG_ID);
+            await expect(JSON.stringify({modes: response.modes, modeOption}, null, 2))
+                .toMatchFileSnapshot(`data/session-config-options-mode-requirements-${name}.json`);
+        },
+    );
+
+    it("rejects an initial mode that managed requirements disallow", async () => {
+        vi.stubEnv("INITIAL_AGENT_MODE", AgentMode.Agent.id);
+        const {fast} = buildModels();
+
+        await expect(createSession("fast-model[medium]", [fast], {
+            modeRequirements: {allowedApprovalsReviewers: ["user"]},
+        })).rejects.toThrow(`Unknown INITIAL_AGENT_MODE: ${AgentMode.Agent.id}`);
+    });
+
+    it("rejects a selected mode that managed requirements disallow", async () => {
+        const {fast} = buildModels();
+        const {codexAcpAgent, response} = await createSession("fast-model[medium]", [fast], {
+            modeRequirements: {allowedApprovalsReviewers: ["user"]},
+        });
+
+        expect(response.modes?.currentModeId).toBe(AgentMode.WorkspaceWrite.id);
+        await expect(codexAcpAgent.setSessionMode({sessionId: "session-id", modeId: AgentMode.Agent.id}))
+            .rejects.toMatchObject({code: -32602});
+        expect(codexAcpAgent.getSessionState("session-id").agentMode).toBe(AgentMode.WorkspaceWrite);
     });
 
     it("keeps the legacy models list as combined model/effort entries", async () => {

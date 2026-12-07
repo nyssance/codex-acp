@@ -128,7 +128,8 @@
           "sessionFailure",
           "agentFileChangeReport",
           "customInstructions",
-          "recommendedValue"
+          "recommendedValue",
+          "knownModels"
         ]
       }
     }

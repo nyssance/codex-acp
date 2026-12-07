@@ -14,6 +14,13 @@ const PERMISSION_PROFILE_MODE_PREFIX = "permission-profile:";
 
 type AgentModeKind = "plan" | "auto_review" | "standard" | "full_access";
 
+/** Managed requirements (`configRequirements/read`) that limit the settings Codex accepts for a turn. */
+export type ModeRequirements = {
+    allowedApprovalPolicies?: AskForApproval[] | null,
+    allowedApprovalsReviewers?: ApprovalsReviewer[] | null,
+    allowedSandboxModes?: SandboxMode[] | null,
+};
+
 export class AgentMode {
     readonly id: string;
     readonly name: string;
@@ -184,10 +191,20 @@ export class AgentMode {
         return modes.some(mode => mode.id === this.id) ? modes : [...modes, this];
     }
 
+    /** Whether Codex accepts this mode's settings under the managed requirements. */
+    private isAllowedBy(requirements: ModeRequirements): boolean {
+        const allows = <T>(allowed: T[] | null | undefined, value: T | null) =>
+            allowed == null || value === null || allowed.includes(value);
+        return allows(requirements.allowedApprovalPolicies, this.approvalPolicy)
+            && allows(requirements.allowedApprovalsReviewers, this.approvalsReviewer)
+            && allows(requirements.allowedSandboxModes, this.sandboxMode);
+    }
+
     static all(
         permissionProfiles: PermissionProfileSummary[] = [],
         permissionProfileApprovalPolicy: AskForApproval = "on-request",
         permissionProfileApprovalsReviewer: ApprovalsReviewer = "user",
+        requirements: ModeRequirements | null = null,
     ): AgentMode[] {
         const profileModes = permissionProfiles
             .filter(profile => profile.allowed && !profile.id.startsWith(":"))
@@ -197,13 +214,18 @@ export class AgentMode {
                 permissionProfileApprovalPolicy,
                 permissionProfileApprovalsReviewer,
             ));
-        return [
+        const modes = [
             AgentMode.ReadOnly,
             AgentMode.WorkspaceWrite,
             AgentMode.Agent,
             AgentMode.AgentFullAccess,
             ...profileModes,
         ];
+        if (requirements === null) return modes;
+        // Codex rejects every turn of a mode the requirements forbid, so such modes are not offered.
+        // If none is allowed, keep them all: the client still needs a mode to show.
+        const allowed = modes.filter(mode => mode.isAllowedBy(requirements));
+        return allowed.length > 0 ? allowed : modes;
     }
 
     static find(modeId: string, availableModes: AgentMode[] = AgentMode.all()): AgentMode | null {
@@ -265,6 +287,12 @@ export class AgentMode {
                 return profileMode;
             }
         }
-        return AgentMode.DEFAULT_AGENT_MODE;
+        return AgentMode.defaultMode(availableModes);
+    }
+
+    /** Auto review, or the closest available mode when requirements remove it. */
+    private static defaultMode(availableModes: AgentMode[]): AgentMode {
+        const preferred = [AgentMode.DEFAULT_AGENT_MODE, AgentMode.WorkspaceWrite, AgentMode.ReadOnly];
+        return preferred.find(mode => availableModes.includes(mode)) ?? availableModes[0] ?? AgentMode.DEFAULT_AGENT_MODE;
     }
 }
