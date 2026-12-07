@@ -1,9 +1,11 @@
 import type {JsonValue} from "../../app-server/serde_json/JsonValue";
 import type {GetAccountResponse} from "../../app-server/v2";
 import {ModelAliases, type ModelAlias} from "./modelAliases";
+import {isRecord} from "../../permissions/json";
 import {ResponsesProxy} from "./responsesProxy";
 
 type Config = Record<string, JsonValue | undefined>;
+type Destination = {baseUrl: string; service: "chatgpt" | "api"};
 type Context = {
     cwd: string;
     readConfig(): Promise<{config: Record<string, unknown>}>;
@@ -42,6 +44,7 @@ export class ResponsesRoutes {
             const selected = providers[provider];
             if (!selected || typeof selected !== "object" || Array.isArray(selected) || typeof selected["base_url"] !== "string")
                 return config;
+            const destination = await this.destination(config, provider, context);
             if (transportProvider === "openai") {
                 const headers: Record<string, string> = {};
                 const configuredHeaders = selected["http_headers"];
@@ -62,7 +65,7 @@ export class ResponsesRoutes {
                         throw new Error(`Missing environment variable: ${keyVariable}`);
                 }
                 if (typeof token === "string") headers["authorization"] = `Bearer ${token}`;
-                const local = await externalProxy.route(selected["base_url"], headers, webSearch);
+                const local = await externalProxy.route(destination.baseUrl, headers, webSearch);
                 const remaining = {...providers};
                 delete remaining[provider];
                 return {
@@ -71,7 +74,7 @@ export class ResponsesRoutes {
                     openai_base_url: local,
                 };
             }
-            const local = await externalProxy.route(selected["base_url"], undefined, webSearch);
+            const local = await externalProxy.route(destination.baseUrl, undefined, webSearch);
             const remapped = {...providers};
             if (transportProvider !== provider) delete remapped[provider];
             return {
@@ -95,13 +98,7 @@ export class ResponsesRoutes {
         } else {
             const created = {
                 context,
-                resolve: async (): Promise<string> => {
-                    const effective = await created.context.readConfig();
-                    const configured = configuredBase ?? effective.config["openai_base_url"] ?? process.env["OPENAI_BASE_URL"];
-                    if (typeof configured === "string" && configured.length > 0) return configured;
-                    const account = await created.context.readAccount();
-                    return account.account?.type === "chatgpt" ? "https://chatgpt.com/backend-api/codex" : "https://api.openai.com/v1";
-                },
+                resolve: async () => (await this.destination({openai_base_url: configuredBase}, "openai", created.context)).baseUrl,
             };
             this.contexts.set(key, created);
             route = created;
@@ -122,6 +119,47 @@ export class ResponsesRoutes {
                 },
             };
         return {...config, openai_base_url: local};
+    }
+
+    /** Both forwarding and realtime defaults resolve the same upstream identity. */
+    private async destination(overrides: Config, provider: string, context: Context, effective?: Record<string, unknown>, realtime = false): Promise<Destination> {
+        const read = async (): Promise<Record<string, unknown>> => effective ??= (await context.readConfig()).config;
+        let base: unknown;
+        if (realtime) base = overrides["experimental_realtime_webrtc_call_base_url"] ?? (await read())["experimental_realtime_webrtc_call_base_url"];
+        if (typeof base !== "string" || base.length === 0) {
+            if (provider === "openai") {
+                base = overrides["openai_base_url"] ?? (await read())["openai_base_url"] ?? process.env["OPENAI_BASE_URL"];
+                if (typeof base !== "string" || base.length === 0) {
+                    const account = await context.readAccount();
+                    base = account.account?.type === "chatgpt" ? "https://chatgpt.com/backend-api/codex" : "https://api.openai.com/v1";
+                }
+            } else {
+                const providers = overrides["model_providers"];
+                const configured = isRecord(providers) ? providers[provider] : undefined;
+                const inherited = isRecord(configured) ? undefined : (await read())["model_providers"];
+                const selected = configured ?? (isRecord(inherited) ? inherited[provider] : undefined);
+                if (!isRecord(selected) || typeof selected["base_url"] !== "string") throw new Error(`Missing provider route: ${provider}`);
+                base = selected["base_url"];
+            }
+        }
+        if (typeof base !== "string") throw new Error("Missing upstream base URL");
+        const url = new URL(base);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+            throw new Error("Invalid upstream base URL");
+        return {baseUrl: url.href.replace(/\/$/, ""), service: url.pathname.includes("/backend-api") ? "chatgpt" : "api"};
+    }
+
+    /** Choose before Codex serializes an unset voice as an API default behind our opaque URL. */
+    async realtimeStart(params: Record<string, unknown>, overrides: Config, provider: string, context: Context): Promise<Record<string, unknown>> {
+        if (params["version"] !== "v3" || !isRecord(params["transport"]) || params["transport"]["type"] !== "webrtc" || params["voice"] != null)
+            return params;
+        const effective = (await context.readConfig()).config;
+        const realtime = isRecord(overrides["realtime"]) ? overrides["realtime"] : {};
+        const configured = isRecord(effective["realtime"]) ? effective["realtime"] : {};
+        const voice = overrides["realtime.voice"] ?? realtime["voice"] ?? configured["voice"];
+        if (typeof voice === "string") return {...params, voice};
+        const destination = await this.destination(overrides, provider, context, effective, true);
+        return {...params, voice: destination.service === "chatgpt" ? "cove" : "marin"};
     }
 
     close(): void {

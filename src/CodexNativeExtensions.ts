@@ -42,6 +42,7 @@ export async function requestCodexNative(
     method: CodexNativeMethod,
     params: Record<string, unknown>,
     prepareSession: (id: string) => Promise<void>,
+    prepareRealtime?: (id: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<unknown> {
     const target = CODEX_NATIVE_METHODS[method];
     const {sessionId, threadId, ...data} = params;
@@ -51,7 +52,7 @@ export async function requestCodexNative(
     // Stop must remain available for a thread that became read-only during a voice session.
     await prepareSession(sessionId);
     return client.connection.sendRequest(target, {
-        ...data,
+        ...(method === "_codex/realtime/start" && prepareRealtime ? await prepareRealtime(sessionId, data) : data),
         threadId: sessionId,
     });
 }

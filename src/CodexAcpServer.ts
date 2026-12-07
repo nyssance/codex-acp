@@ -1264,7 +1264,7 @@ export class CodexAcpServer {
                 const session = this.getSessionState(id);
                 const ready = this.ensureSessionReady(session);
                 if (ready) await ready;
-            }),
+            }, (id, data) => this.codexAcpClient.realtimeStartParams(id, this.getSessionState(id).cwd, data)),
         );
     }
 

@@ -1652,6 +1652,24 @@ export class CodexAcpClient {
         return settings;
     }
 
+    async realtimeStartParams(sessionId: string, cwd: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+        if (params["version"] !== "v3" || recordOrNull(params["transport"])?.["type"] !== "webrtc" || params["voice"] != null)
+            return params;
+        const route = await this.sessionRoute({sessionId});
+        const config = this.providerRouteConfig(this.config, route.gatewayId);
+        return this.responsesRoutes.realtimeStart(params, config, route.gatewayId ?? (await this.getResumeModelProvider()), {
+            cwd,
+            readConfig: () => this.codexClient.configRead({includeLayers: false, cwd}),
+            readAccount: () => this.getAccount(),
+        });
+    }
+
+    private providerRouteConfig(overrides: JsonObject, gatewayId: string | null): JsonObject {
+        return this.providerCatalog.active
+            ? this.providerCatalog.routeConfig(Object.fromEntries(Object.entries(overrides).filter((entry): entry is [string, JsonValue] => entry[1] !== undefined)), gatewayId)
+            : mergeGatewayConfig(overrides, this.gatewayConfig);
+    }
+
     private async createSessionConfig(
         projectPath: string,
         additionalDirectories: string[],
@@ -1679,14 +1697,7 @@ export class CodexAcpClient {
         const mergedConfig = {
             ...disableUnsupportedSkills(
                 forceGitRootTurnDiffPaths(
-                    this.providerCatalog.active
-                        ? this.providerCatalog.routeConfig(
-                              Object.fromEntries(
-                                  Object.entries(overrides).filter((entry): entry is [string, JsonValue] => entry[1] !== undefined),
-                              ),
-                              gatewayId,
-                          )
-                        : mergeGatewayConfig(overrides, this.gatewayConfig),
+                    this.providerRouteConfig(overrides, gatewayId),
                 ),
             ),
             ...nativeToolsConfig(nativeTools),

@@ -90,6 +90,24 @@ describe("native capabilities through ACP", () => {
         }
     });
 
+    it("resolves v3 voice defaults before forwarding through either ACP version", async () => {
+        for (const version of [1, 2] as const) {
+            const client = await connectSession(version);
+            try {
+                let request: unknown;
+                client.setCodexResponse("thread/realtime/start", async params => { request = params; return {}; });
+                for (const [base, voice] of [["https://chatgpt.com/backend-api/codex", "cove"], ["https://api.openai.com/v1", "marin"]]) {
+                    client.setCodexResponse("config/read", async () => ({config: {openai_base_url: base}, origins: {}, layers: []}));
+                    const params = {sessionId, version: "v3", outputModality: "audio", transport: {type: "webrtc", sdp: "offer"}};
+                    await client.request("_codex/realtime/start", params);
+                    expect(request).toEqual({threadId: sessionId, version: "v3", outputModality: "audio", transport: params.transport, voice});
+                    await client.request("_codex/realtime/start", {...params, voice: "marin"});
+                    expect(request).toEqual({threadId: sessionId, version: "v3", outputModality: "audio", transport: params.transport, voice: "marin"});
+                }
+            } finally { client.connection.close(); }
+        }
+    });
+
     it("selects an allowed native profile across pages and does not overwrite it on the next prompt", async () => {
         const client = await connectSession(2, {
             codexResponses: {
