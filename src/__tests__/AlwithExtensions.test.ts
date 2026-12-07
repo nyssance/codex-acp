@@ -45,6 +45,17 @@ describe("ALwith extensions on the upstream connection", () => {
         expect(notify).not.toHaveBeenCalled();
     });
 
+    it("forwards reset credits and redemption outcomes from the existing app-server", async () => {
+        const upstream = peer();
+        const extensions = new AlwithExtensions(() => upstream.client, vi.fn(), () => false, async () => []);
+        const usage = {rateLimitResetCredits: {availableCount: 1, credits: null}};
+        upstream.sendRequest.mockResolvedValueOnce(usage).mockResolvedValueOnce({outcome: "alreadyRedeemed"});
+        await expect(extensions.request("_codex/rate_limits", {})).resolves.toBe(usage);
+        const params = {idempotencyKey: "one-attempt", creditId: "credit-1"};
+        await expect(extensions.request("_codex/rate_limit_reset_credit_consume", params)).resolves.toEqual({outcome: "alreadyRedeemed"});
+        expect(upstream.sendRequest).toHaveBeenLastCalledWith("account/rateLimitResetCredit/consume", params);
+    });
+
     it("validates host authentication requests and preserves actionable failures", async () => {
         const upstream = peer();
         upstream.client.accountRead = vi.fn().mockRejectedValue(new Error("Workspace routing unavailable"));

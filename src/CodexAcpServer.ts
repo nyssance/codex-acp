@@ -1078,6 +1078,7 @@ export class CodexAcpServer {
                         skills: true,
                         plugins: true,
                         account: true,
+                        rateLimitReset: true,
                         fuzzyFileSearch: true,
                         realtime: {
                             version: 1,
@@ -2052,6 +2053,7 @@ export class CodexAcpServer {
                 // Codex-started turns carry no `userMessage` item; `handleSessionScopedNotification`
                 // already drops that item type, so nothing is synthesized here.
                 await baselineEventHandler.handleSessionScopedNotification(event);
+                this.asyncQuestionsFor(sessionState).handleNotification(event);
                 await this.trackCodexTurnCompletion(sessionState, event, baselineEventHandler);
             },
             this.routeChildApprovals(DENY_ALL_APPROVALS),

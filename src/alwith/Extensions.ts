@@ -34,6 +34,7 @@ export const CATALOG_METHODS = {
     "_codex/marketplace_upgrade": "marketplace/upgrade",
     "_codex/account_read": "account/read",
     "_codex/rate_limits": "account/rateLimits/read",
+    "_codex/rate_limit_reset_credit_consume": "account/rateLimitResetCredit/consume",
     "_codex/fuzzy_file_search": "fuzzyFileSearch",
 } as const;
 export const ALWITH_METHODS = [
