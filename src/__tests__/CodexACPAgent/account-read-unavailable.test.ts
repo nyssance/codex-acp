@@ -453,16 +453,16 @@ describe("CodexACPAgent - an unavailable account read", () => {
     });
 
     describe("auth/status", () => {
-        it("answers the last known ChatGPT account when the read is unavailable", async () => {
+        it("answers unknown when the read is unavailable, not the last known account", async () => {
             const fixture = fixtureWithSession();
             const appServer = fixture.getCodexAppServerClient();
             appServer.accountRead = vi.fn().mockResolvedValueOnce(SIGNED_IN).mockRejectedValue(routingFailure());
             appServer.configRead = vi.fn().mockResolvedValue({config: {}});
             await initialize(fixture);
 
-            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(SIGNED_IN_STATUS);
+            expect(await fixture.getCodexAcpAgent().authStatus()).toEqual({state: "unknown"});
             await drainScheduledWork();
-            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(SIGNED_IN_STATUS);
+            expect(await fixture.getCodexAcpAgent().authStatus()).toEqual({state: "unknown"});
         });
 
         it("answers unauthenticated when the read finds a revoked token", async () => {
@@ -472,7 +472,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
             appServer.configRead = vi.fn().mockResolvedValue({config: {}});
             await initialize(fixture);
 
-            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(NONE_STATUS);
+            expect(await fixture.getCodexAcpAgent().authStatus()).toEqual(NONE_STATUS);
         });
     });
 

@@ -10,6 +10,8 @@ import {
 } from "../acp-test-utils";
 import {
     accountFromUpdated,
+    agentConfiguredProviderStatus,
+    configuredProviderAuthState,
 } from "../../AuthStatusMeta";
 import {ModelId} from "../../ModelId";
 import {methods, PROTOCOL_VERSION, RequestError, type AuthStatusResponse} from "@agentclientprotocol/sdk/unstable";
@@ -96,6 +98,19 @@ function gatewayAuthRequest(providerName: string) {
 stubGatewayModelListing(["model-id"]);
 
 describe("ACP auth/status", () => {
+    it.each([
+        [{env_key: "ACP_TEST_PROVIDER_KEY"}, "authenticated"],
+        [{env_key: "ACP_TEST_EMPTY_KEY"}, "unauthenticated"],
+        [{env_http_headers: {Authorization: "ACP_TEST_PROVIDER_KEY"}}, "authenticated"],
+        [{experimental_bearer_token: "configured"}, "authenticated"],
+        [{auth: {command: "get-token"}}, "unknown"],
+        [{http_headers: {"X-Custom-Header": "opaque"}}, "unknown"],
+        [{base_url: "http://localhost:8000/proxy/opaque/v1"}, "unknown"],
+        [{requires_openai_auth: true}, null],
+    ] as const)("uses the credential source of a custom provider with %o", (config, state) => {
+        expect(configuredProviderAuthState("custom", config, {ACP_TEST_PROVIDER_KEY: "configured", ACP_TEST_EMPTY_KEY: ""})).toBe(state);
+    });
+
     it("returns unknown during the initial read, then publishes only changed snapshots", async () => {
         const fixture = createCodexMockTestFixture();
         const agent = fixture.getCodexAcpAgent();
@@ -104,14 +119,14 @@ describe("ACP auth/status", () => {
         const read = mockAccount(fixture, account).mockImplementationOnce(() => first.promise);
         await agent.initialize({protocolVersion: PROTOCOL_VERSION});
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
-        expect(agent.authStatus()).toEqual({state: "unknown"});
-        expect(agent.authStatus()).toEqual({state: "unknown"});
+        const queries = await Promise.all([agent.authStatus(), agent.authStatus()]);
+        expect(queries).toEqual([{state: "unknown"}, {state: "unknown"}]);
         first.resolve({account, requiresOpenaiAuth: true, userId: "internal-id-not-for-display", workspaceRouting: null});
 
         const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true, email: account.email, organization: "Work"}]};
         await vi.waitFor(() => expect(standardUpdates(fixture)).toEqual([signedIn]));
         expect(read).toHaveBeenCalledOnce();
-        expect(agent.authStatus()).toEqual(signedIn);
+        expect(await agent.authStatus()).toEqual(signedIn);
         await drainScheduledWork();
         expect(standardUpdates(fixture)).toEqual([signedIn]);
 
@@ -129,10 +144,11 @@ describe("ACP auth/status", () => {
         await initializeAndAwaitFirstPush(fixture);
         const slow = deferred<GetAccountResponse>();
         read.mockImplementationOnce(() => slow.promise);
-        expect(agent.authStatus().state).toBe("authenticated");
+        const status = agent.authStatus();
         await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
         fixture.sendServerNotification({method: "account/updated", params: {authMode: null, planType: null, reason: null}});
         slow.resolve(key);
+        expect(await status).toEqual({state: "unauthenticated"});
         await drainScheduledWork();
         expect(standardUpdates(fixture)).toEqual([
             {state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]},
@@ -147,11 +163,30 @@ describe("ACP auth/status", () => {
         await agent.initialize({protocolVersion: PROTOCOL_VERSION});
         await drainScheduledWork();
         read.mockRejectedValueOnce(RequestError.authRequired());
-        expect(agent.authStatus()).toEqual({state: "unknown"});
+        expect(await agent.authStatus()).toEqual({state: "unauthenticated"});
         await vi.waitFor(() => expect(standardUpdates(fixture)).toEqual([{state: "unauthenticated"}]));
         read.mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false, workspaceRouting: null});
-        expect(agent.authStatus()).toEqual({state: "unauthenticated"});
+        expect(await agent.authStatus()).toEqual({state: "not_required"});
         await vi.waitFor(() => expect(standardUpdates(fixture).at(-1)).toEqual({state: "not_required"}));
+    });
+
+    it("replaces a cached account with unknown on a slow or failed check and republishes it on recovery", async () => {
+        const fixture = createCodexMockTestFixture();
+        const agent = fixture.getCodexAcpAgent();
+        const account: GetAccountResponse = {account: {type: "apiKey"}, userId: null, requiresOpenaiAuth: true, workspaceRouting: null};
+        const read = vi.spyOn(fixture.getCodexAcpClient(), "getAccount").mockResolvedValue(account);
+        await initializeAndAwaitFirstPush(fixture);
+        const slow = deferred<GetAccountResponse>();
+        read.mockImplementationOnce(() => slow.promise);
+        expect(await agent.authStatus()).toEqual({state: "unknown"});
+        slow.resolve(account);
+        await vi.waitFor(() => expect(standardUpdates(fixture).at(-1)).toMatchObject({state: "authenticated"}));
+        read.mockRejectedValueOnce(new Error("unavailable"));
+        expect(await agent.authStatus()).toEqual({state: "unknown"});
+        expect(await agent.authStatus()).toMatchObject({state: "authenticated"});
+        expect(standardUpdates(fixture).map(snapshot => snapshot.state)).toEqual([
+            "authenticated", "unknown", "authenticated", "unknown", "authenticated",
+        ]);
     });
 });
 
@@ -236,9 +271,18 @@ describe("auth/status_update", () => {
             await createPromptableSession(fixture);
             expect(authStatusUpdates(fixture)).toEqual([centralStatus]);
             expect(JSON.stringify(authStatusUpdates(fixture))).not.toContain("dummy-secret");
-            expect(standardUpdates(fixture)).toEqual([
-                {state: "authenticated", accounts: [{label: "JetBrains Air Gateway", active: true}]},
-            ]);
+            expect(await agent.authStatus()).toEqual(centralStatus);
+        });
+
+        it("reports unknown when client routing hides the agent's default login", async () => {
+            const fixture = createCodexMockTestFixture();
+            const agent = fixture.getCodexAcpAgent();
+            await agent.setProvider({providerId: "openai", apiType: "openai", baseUrl: "https://example.invalid/client"});
+            vi.spyOn(fixture.getCodexAppServerClient(), "configRead").mockResolvedValue(providerConfig("custom-gateway"));
+            const account = mockAccount(fixture, {type: "apiKey"});
+            expect(await agent.authStatus()).toEqual({state: "unknown"});
+            expect(account).not.toHaveBeenCalled();
+            expect(authStatusUpdates(fixture)).toEqual([]);
         });
 
         it("does not mistake a gateway authentication friendly name for the provider ID", async () => {
@@ -321,7 +365,7 @@ describe("auth/status_update", () => {
                 planType: "plus",
             });
             vi.spyOn(fixture.getCodexAcpClient(), "getAgentConfiguredModelProvider")
-                .mockResolvedValue("custom-provider");
+                .mockResolvedValue({identity: agentConfiguredProviderStatus("custom-provider"), state: "authenticated"});
 
             expect(await initializeAndAwaitFirstPush(fixture))
                 .toEqual({state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "custom-provider"}]});
