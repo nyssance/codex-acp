@@ -21,7 +21,6 @@ import {CodexEventHandler, SessionFailureIds} from "../CodexEventHandler";
 import {CodexBackgroundTasks} from "../async-tasks/CodexBackgroundTasks";
 import {CodexSessionCompactions} from "../CodexSessionCompactions";
 import {CodexSessionToolCalls} from "../CodexSessionToolCalls";
-import {AUTH_STATUS_UPDATE_METHOD} from "../AuthStatusMeta";
 import {ClientCapabilities} from "../tool-calls/ClientCapabilities";
 
 export type MethodCallEvent = { method: string; args: any[] };
@@ -542,14 +541,14 @@ export function createTestModel(overrides?: Partial<Model>): Model {
 }
 
 /**
- * Waits for the connection's first `_auth/status_update`. `initialize` starts
+ * Waits for the connection's first `auth/status_update`. `initialize` starts
  * the identity read that produces it and never waits for the read, so a test
  * that must not race it waits here instead.
  */
 export async function awaitFirstAuthStatusPush(fixture: TestFixture): Promise<void> {
     await vi.waitFor(() => {
         const pushed = fixture.getAcpConnectionEvents([]).some(event =>
-            event.method === "notify" && event.args[0] === AUTH_STATUS_UPDATE_METHOD);
+            event.method === "notify" && event.args[0] === "auth/status_update");
         expect(pushed).toBe(true);
     });
 }

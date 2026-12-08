@@ -1,7 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
-import {z} from 'zod';
 import {createAcpAgentRouter} from '../../AcpAgentRouter';
 import {toV1ClientCapabilitiesView} from '../../AcpV2ClientCapabilities';
 import {AIR_NATIVE_SUBAGENT_SESSIONS_KEY, clientSupportsAirCapability} from '../../AirExtension';
@@ -84,13 +83,9 @@ describe('CodexACPAgent - initialize over ACP v2', () => {
 
     it('routes a v2 initialize to the v2 chain and returns the v2 capability shape', async () => {
         const {clientStream} = connectRouter();
-        const authStatusUpdates: unknown[] = [];
         const standardUpdates: acpV2.AuthStatusUpdateNotification[] = [];
         const connection = acpV2.client({name: "test-client"})
             .onNotification(acpV2.methods.client.auth.statusUpdate, ({params}) => { standardUpdates.push(params); })
-            .onNotification("_auth/status_update", z.object({}).passthrough(), (ctx) => {
-                authStatusUpdates.push(ctx.params);
-            })
             .connect(clientStream);
         closeClient = () => connection.close();
 
@@ -104,7 +99,6 @@ describe('CodexACPAgent - initialize over ACP v2', () => {
             'data/initialize-v2-response.json'
         );
         await vi.waitFor(() => expect(standardUpdates).toEqual([{state: "unauthenticated"}]));
-        expect(authStatusUpdates).toHaveLength(1);
         await expect(connection.agent.request(acpV2.methods.agent.auth.status, {})).resolves.toEqual(standardUpdates[0]);
     });
 
@@ -211,7 +205,7 @@ describe('ACP v2 connection before the v2 send path exists for other standard me
         const client = {notify: vi.fn().mockResolvedValue(undefined), request: vi.fn().mockResolvedValue({})};
         const view = new AcpV2Connection(client as any).extensionOnlyV1View();
 
-        await view.notify("_auth/status_update", {authStatus: {kind: "none"}});
+        await view.notify("_example/notice", {text: "hello"});
         // `session/request_permission` now has a v2 send path (see permissions-v2.test.ts);
         // other standard methods without one yet still reject.
         await expect(view.request(acp.methods.client.fs.readTextFile, {
@@ -219,6 +213,6 @@ describe('ACP v2 connection before the v2 send path exists for other standard me
             path: "/workspace/a.ts",
         })).rejects.toThrow("'fs/read_text_file' is not supported on an ACP v2 connection yet");
 
-        expect(client.notify.mock.calls).toEqual([["_auth/status_update", {authStatus: {kind: "none"}}]]);
+        expect(client.notify.mock.calls).toEqual([["_example/notice", {text: "hello"}]]);
     });
 });

@@ -10,31 +10,23 @@ import {
 } from "../acp-test-utils";
 import {
     accountFromUpdated,
-    AUTH_STATUS_META_KEY,
-    AUTH_STATUS_UPDATE_METHOD,
-    type AuthStatus,
 } from "../../AuthStatusMeta";
 import {ModelId} from "../../ModelId";
-import {methods, PROTOCOL_VERSION, RequestError} from "@agentclientprotocol/sdk/unstable";
+import {methods, PROTOCOL_VERSION, RequestError, type AuthStatusResponse} from "@agentclientprotocol/sdk/unstable";
 import type {Account, Config, ConfigReadResponse, GetAccountResponse} from "../../app-server/v2";
 
-const CHAT_GPT_PLUS: AuthStatus = {
-    kind: "account",
-    label: "ChatGPT Plus",
-    account: {email: "user@example.com", plan: "plus"},
+const CHAT_GPT_PLUS: AuthStatusResponse = {
+    state: "authenticated",
+    accounts: [{label: "ChatGPT Plus", active: true, email: "user@example.com"}],
 };
+const SIGNED_OUT: AuthStatusResponse = {state: "unauthenticated"};
 
-function authStatusUpdates(fixture: CodexMockTestFixture): AuthStatus[] {
+function authStatusUpdates(fixture: CodexMockTestFixture): AuthStatusResponse[] {
     return fixture.getAcpConnectionEvents([])
-        .filter((event: MethodCallEvent) => event.method === "notify" && event.args[0] === AUTH_STATUS_UPDATE_METHOD)
-        .map((event: MethodCallEvent) => (event.args[1] as {authStatus: AuthStatus}).authStatus);
+        .filter((event: MethodCallEvent) => event.method === "notify" && event.args[0] === methods.client.auth.statusUpdate)
+        .map((event: MethodCallEvent) => event.args[1] as AuthStatusResponse);
 }
-
-function standardUpdates(fixture: CodexMockTestFixture) {
-    return fixture.getAcpConnectionEvents([])
-        .filter(event => event.method === "notify" && event.args[0] === methods.client.auth.statusUpdate)
-        .map(event => event.args[1]);
-}
+const standardUpdates = authStatusUpdates;
 
 function mockAccount(fixture: CodexMockTestFixture, account: Account | null) {
     return vi.spyOn(fixture.getCodexAcpClient(), "getAccount").mockResolvedValue({
@@ -46,7 +38,7 @@ function mockAccount(fixture: CodexMockTestFixture, account: Account | null) {
 }
 
 /** Waits for the fire-and-forget publishes of `initialize` and `account/updated`. */
-async function awaitAuthStatusUpdates(fixture: CodexMockTestFixture, count: number): Promise<AuthStatus[]> {
+async function awaitAuthStatusUpdates(fixture: CodexMockTestFixture, count: number): Promise<AuthStatusResponse[]> {
     await vi.waitFor(() => expect(authStatusUpdates(fixture)).toHaveLength(count));
     return authStatusUpdates(fixture);
 }
@@ -63,7 +55,7 @@ async function drainScheduledWork(): Promise<void> {
 }
 
 /** `initialize`, plus the first push it starts. */
-async function initializeAndAwaitFirstPush(fixture: CodexMockTestFixture): Promise<AuthStatus> {
+async function initializeAndAwaitFirstPush(fixture: CodexMockTestFixture): Promise<AuthStatusResponse> {
     await fixture.getCodexAcpAgent().initialize({protocolVersion: PROTOCOL_VERSION});
     const [first] = await awaitAuthStatusUpdates(fixture, 1);
     return first!;
@@ -127,7 +119,6 @@ describe("ACP auth/status", () => {
         read.mockResolvedValue({account: {...account, workspaceName: "Personal"}, requiresOpenaiAuth: true, userId: null, workspaceRouting: null});
         fixture.sendServerNotification({method: "account/updated", params: {authMode: "chatgpt", planType: "plus", reason: null}});
         await vi.waitFor(() => expect(standardUpdates(fixture).at(-1)).toMatchObject({accounts: [{organization: "Personal"}]}));
-        expect(authStatusUpdates(fixture)).toHaveLength(1);
     });
 
     it("keeps a newer sign-out when a status refresh returns an older account", async () => {
@@ -161,13 +152,12 @@ describe("ACP auth/status", () => {
         read.mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false, workspaceRouting: null});
         expect(agent.authStatus()).toEqual({state: "unauthenticated"});
         await vi.waitFor(() => expect(standardUpdates(fixture).at(-1)).toEqual({state: "not_required"}));
-        expect(authStatusUpdates(fixture)).toHaveLength(1);
     });
 });
 
-describe("authStatus extension", () => {
+describe("auth/status_update", () => {
     describe("Central provider display", () => {
-        const centralStatus: AuthStatus = {kind: "gateway", label: "JetBrains Air Gateway"};
+        const centralStatus: AuthStatusResponse = {state: "authenticated", accounts: [{label: "JetBrains Air Gateway", active: true}]};
 
         function providerConfig(provider: string, name = "Any display name", baseUrl?: string): ConfigReadResponse {
             return {
@@ -206,7 +196,7 @@ describe("authStatus extension", () => {
         it("retains ordinary provider display even when its friendly name is wire", async () => {
             const fixture = createCodexMockTestFixture();
             vi.spyOn(fixture.getCodexAppServerClient(), "configRead").mockResolvedValue(providerConfig("another", "wire"));
-            expect(await initializeAndAwaitFirstPush(fixture)).toEqual({kind: "gateway", label: "Custom model gateway", detail: "another"});
+            expect(await initializeAndAwaitFirstPush(fixture)).toEqual({state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "another"}]});
         });
 
         it("preserves launch ID priority over a Central entry in config", async () => {
@@ -234,7 +224,7 @@ describe("authStatus extension", () => {
             expect(authStatusUpdates(fixture)).toEqual([centralStatus]);
             modelProvider.mockReturnValue("another");
             await createPromptableSession(fixture);
-            expect(authStatusUpdates(fixture).at(-1)).toEqual({kind: "gateway", label: "Custom model gateway", detail: "another"});
+            expect(authStatusUpdates(fixture).at(-1)).toEqual({state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "another"}]});
         });
 
         it("keeps client-owned routing separate from the configured wire identity", async () => {
@@ -254,18 +244,18 @@ describe("authStatus extension", () => {
         it("does not mistake a gateway authentication friendly name for the provider ID", async () => {
             const fixture = createCodexMockTestFixture();
             await fixture.getCodexAcpAgent().authenticate(gatewayAuthRequest("wire"));
-            expect(authStatusUpdates(fixture)).toEqual([{kind: "gateway", label: "Custom model gateway", detail: "wire"}]);
+            expect(authStatusUpdates(fixture)).toEqual([{state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "wire"}]}]);
         });
     });
 
-    describe("capability marker", () => {
-        it("is advertised in the initialize response, without a payload", async () => {
+    describe("capability", () => {
+        it("is advertised in the initialize response as the standard auth.status", async () => {
             const fixture = createCodexMockTestFixture();
 
             const response = await fixture.getCodexAcpAgent().initialize({protocolVersion: PROTOCOL_VERSION});
 
-            expect(response.agentCapabilities?._meta?.[AUTH_STATUS_META_KEY]).toEqual({});
-            expect(response._meta?.[AUTH_STATUS_META_KEY]).toBeUndefined();
+            expect(response.agentCapabilities?.auth?.status).toEqual({});
+            expect(response.agentCapabilities?._meta).toBeUndefined();
         });
     });
 
@@ -292,7 +282,7 @@ describe("authStatus extension", () => {
             mockAccount(fixture, {type: "apiKey"});
 
             expect(await initializeAndAwaitFirstPush(fixture))
-                .toEqual({kind: "api_key", label: "OpenAI API key"});
+                .toEqual({state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]});
         });
 
         it("reports Bedrock as external auth", async () => {
@@ -300,7 +290,7 @@ describe("authStatus extension", () => {
             mockAccount(fixture, {type: "amazonBedrock", usesCodexManagedCredentials: false});
 
             expect(await initializeAndAwaitFirstPush(fixture))
-                .toEqual({kind: "external", label: "AWS Bedrock"});
+                .toEqual({state: "authenticated", accounts: [{label: "AWS Bedrock", active: true}]});
         });
 
         it.each([1, 2])("reports Google Cloud as external auth in ACP v%i", async (protocolVersion) => {
@@ -310,9 +300,7 @@ describe("authStatus extension", () => {
             await fixture.getCodexAcpAgent().initialize({protocolVersion});
 
             expect(await awaitAuthStatusUpdates(fixture, 1))
-                .toEqual([{kind: "external", label: "Google Cloud"}]);
-            expect(await fixture.getCodexAcpAgent().extMethod("authentication/status", {}))
-                .toEqual({type: "gateway", name: "gcp"});
+                .toEqual([{state: "authenticated", accounts: [{label: "Google Cloud", active: true}]}]);
         });
 
         it("reports a logged-out agent as kind none", async () => {
@@ -321,7 +309,7 @@ describe("authStatus extension", () => {
 
             // The first push is unconditional: a known logged-out state is news too.
             expect(await initializeAndAwaitFirstPush(fixture))
-                .toEqual({kind: "none", label: "Not logged in"});
+                .toEqual(SIGNED_OUT);
         });
 
         it("reports gateway for a provider configured in Codex's own config", async () => {
@@ -336,7 +324,7 @@ describe("authStatus extension", () => {
                 .mockResolvedValue("custom-provider");
 
             expect(await initializeAndAwaitFirstPush(fixture))
-                .toEqual({kind: "gateway", label: "Custom model gateway", detail: "custom-provider"});
+                .toEqual({state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "custom-provider"}]});
         });
 
         it("ignores routing the client configured through the providers API", async () => {
@@ -366,11 +354,8 @@ describe("authStatus extension", () => {
                 email: null,
                 planType: "prolite",
             });
-            expect(await initializeAndAwaitFirstPush(rawPlanFixture)).toEqual({
-                kind: "account",
-                label: "ChatGPT Prolite",
-                account: {plan: "prolite"},
-            });
+            expect(await initializeAndAwaitFirstPush(rawPlanFixture))
+                .toEqual({state: "authenticated", accounts: [{label: "ChatGPT Prolite", active: true}]});
 
             const unknownPlanFixture = createCodexMockTestFixture();
             mockAccount(unknownPlanFixture, {
@@ -379,14 +364,11 @@ describe("authStatus extension", () => {
                 email: null,
                 planType: "unknown",
             });
-            expect(await initializeAndAwaitFirstPush(unknownPlanFixture)).toEqual({
-                kind: "account",
-                label: "ChatGPT",
-                account: {plan: "unknown"},
-            });
+            expect(await initializeAndAwaitFirstPush(unknownPlanFixture))
+                .toEqual({state: "authenticated", accounts: [{label: "ChatGPT", active: true}]});
         });
 
-        it("keeps the plan the legacy authentication/status method drops", async () => {
+        it("names the plan in the label and carries the email", async () => {
             const fixture = createCodexMockTestFixture();
             mockAccount(fixture, {
                 type: "chatgpt",
@@ -395,12 +377,10 @@ describe("authStatus extension", () => {
                 planType: "business",
             });
 
-            const legacy = await fixture.getCodexAcpAgent().extMethod("authentication/status", {});
-            expect(legacy).toEqual({type: "chat-gpt", email: "user@example.com"});
-
-            const authStatus = await initializeAndAwaitFirstPush(fixture);
-            expect(authStatus.label).toBe("ChatGPT Business");
-            expect(authStatus.account).toEqual({email: "user@example.com", plan: "business"});
+            expect(await initializeAndAwaitFirstPush(fixture)).toEqual({
+                state: "authenticated",
+                accounts: [{label: "ChatGPT Business", active: true, email: "user@example.com"}],
+            });
         });
 
         it("pushes nothing when the identity cannot be read", async () => {
@@ -417,7 +397,7 @@ describe("authStatus extension", () => {
         });
     });
 
-    describe("_auth/status_update notification", () => {
+    describe("notification", () => {
         it("is sent after a successful authenticate", async () => {
             const fixture = createCodexMockTestFixture();
             vi.spyOn(fixture.getCodexAcpClient(), "authenticate").mockResolvedValue(true);
@@ -430,11 +410,7 @@ describe("authStatus extension", () => {
 
             await fixture.getCodexAcpAgent().authenticate({methodId: "chat-gpt"});
 
-            expect(authStatusUpdates(fixture)).toEqual([{
-                kind: "account",
-                label: "ChatGPT Pro",
-                account: {email: "user@example.com", plan: "pro"},
-            }]);
+            expect(authStatusUpdates(fixture)).toEqual([{state: "authenticated", accounts: [{label: "ChatGPT Pro", active: true, email: "user@example.com"}]}]);
         });
 
         it("reports the agent-owned login while client-driven routing is active", async () => {
@@ -475,12 +451,8 @@ describe("authStatus extension", () => {
             await agent.logout({});
 
             expect(authStatusUpdates(fixture)).toEqual([
-                {
-                    kind: "account",
-                    label: "ChatGPT Pro",
-                    account: {email: "user@example.com", plan: "pro"},
-                },
-                {kind: "none", label: "Not logged in"},
+                {state: "authenticated", accounts: [{label: "ChatGPT Pro", active: true, email: "user@example.com"}]},
+                SIGNED_OUT,
             ]);
         });
 
@@ -497,12 +469,7 @@ describe("authStatus extension", () => {
 
             expect(await awaitAuthStatusUpdates(fixture, 2)).toEqual([
                 CHAT_GPT_PLUS,
-                {
-                    // The push carries no email; the last known one survives an unchanged kind.
-                    kind: "account",
-                    label: "ChatGPT Pro",
-                    account: {email: "user@example.com", plan: "pro"},
-                },
+                {state: "authenticated", accounts: [{label: "ChatGPT Pro", active: true, email: "user@example.com"}]},
             ]);
         });
 
@@ -520,10 +487,7 @@ describe("authStatus extension", () => {
             await agent.authenticate({methodId: "chat-gpt"});
             agent.handleAccountUpdated({authMode: "apikey", planType: null, reason: null});
 
-            expect((await awaitAuthStatusUpdates(fixture, 2)).at(-1)).toEqual({
-                kind: "api_key",
-                label: "OpenAI API key",
-            });
+            expect((await awaitAuthStatusUpdates(fixture, 2)).at(-1)).toEqual({state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]});
         });
 
         it("maps the bedrockAccessKeys auth mode to external Bedrock", async () => {
@@ -540,10 +504,7 @@ describe("authStatus extension", () => {
             await agent.authenticate({methodId: "chat-gpt"});
             agent.handleAccountUpdated({authMode: "bedrockAccessKeys", planType: null, reason: null});
 
-            expect((await awaitAuthStatusUpdates(fixture, 2)).at(-1)).toEqual({
-                kind: "external",
-                label: "AWS Bedrock",
-            });
+            expect((await awaitAuthStatusUpdates(fixture, 2)).at(-1)).toEqual({state: "authenticated", accounts: [{label: "AWS Bedrock", active: true}]});
         });
 
         it("is not sent again while the identity is unchanged", async () => {
@@ -595,11 +556,7 @@ describe("authStatus extension", () => {
 
             expect(authStatusUpdates(fixture)).toEqual([
                 CHAT_GPT_PLUS,
-                {
-                    kind: "account",
-                    label: "ChatGPT Pro",
-                    account: {email: "user@example.com", plan: "pro"},
-                },
+                {state: "authenticated", accounts: [{label: "ChatGPT Pro", active: true, email: "user@example.com"}]},
             ]);
         });
 
@@ -620,7 +577,7 @@ describe("authStatus extension", () => {
 
             // The account push says nothing about gateway authentication, so it is ignored.
             expect(authStatusUpdates(fixture))
-                .toEqual([{kind: "gateway", label: "Custom model gateway", detail: "ACME Gateway"}]);
+                .toEqual([{state: "authenticated", accounts: [{label: "Custom model gateway", active: true, description: "ACME Gateway"}]}]);
         });
     });
 
@@ -661,8 +618,8 @@ describe("authStatus extension", () => {
             agent.handleAccountUpdated({authMode: "chatgpt", planType: "pro", reason: null});
 
             expect(await awaitAuthStatusUpdates(fixture, 2)).toEqual([
-                {kind: "none", label: "Not logged in"},
-                {kind: "account", label: "ChatGPT Pro", account: {plan: "pro"}},
+                SIGNED_OUT,
+                {state: "authenticated", accounts: [{label: "ChatGPT Pro", active: true}]},
             ]);
         });
     });

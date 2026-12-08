@@ -162,8 +162,10 @@ export function withFeatureChanges(messages: RecordedMessage[]): RecordedMessage
             const session = capabilities?.["sessionCapabilities"] as Json | undefined;
             if (session) {
                 const {subagents: _subagents, ...kept} = session;
+                // The interim `authStatus` capability and `_auth/status_update` gave way to the standard `auth.status`.
+                const {_meta: _interim, ...standard} = capabilities as Json;
                 return {...message, params: {...params, _meta: {...params["_meta"] as Json, sessionRead: {supported: true}}, agentCapabilities: {
-                    ...capabilities, auth: {...capabilities?.["auth"] as Json, status: {}},
+                    ...standard, auth: {...capabilities?.["auth"] as Json, status: {}},
                     sessionCapabilities: {...kept, systemPrompt: {}, title: {}, options: {}},
                 }}};
             }
@@ -271,10 +273,10 @@ export function expectedFromBaseline(scenario: string, baseline: RecordedMessage
         ordered.splice(commands + 1, 0, ...title);
     }
     // The scenario's account/read reports no account and requiresOpenaiAuth: false.
-    return withFeatureChanges(withBugFixes(scenario, withoutAirOnlyMessages(ordered))).flatMap(message =>
+    return withFeatureChanges(withBugFixes(scenario, withoutAirOnlyMessages(ordered))).map(message =>
         message.method === "_auth/status_update"
-            ? [message, {direction: "notify", method: "auth/status_update", params: {state: "not_required"}}]
-            : [message]);
+            ? {direction: "notify", method: "auth/status_update", params: {state: "not_required"}}
+            : message);
 }
 
 /**

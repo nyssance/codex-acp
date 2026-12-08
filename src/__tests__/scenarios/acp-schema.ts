@@ -31,33 +31,8 @@ const MESSAGE_TYPES: Record<string, string> = {
 /**
  * The schemas of the extension notifications of the adapter. ACP defines no schema for them.
  * ACP requires only that the method starts with `_`, see `ExtNotification`.
- * The schema of `_auth/status_update` follows `AuthStatusUpdateNotification` in `src/AuthStatusMeta.ts`.
  */
-const EXTENSION_NOTIFICATION_SCHEMAS: Record<string, object> = {
-    "_auth/status_update": {
-        type: "object",
-        required: ["authStatus"],
-        additionalProperties: false,
-        properties: {
-            authStatus: {
-                type: "object",
-                required: ["kind", "label"],
-                additionalProperties: false,
-                properties: {
-                    kind: {enum: ["account", "api_key", "gateway", "external", "none"]},
-                    label: {type: "string"},
-                    detail: {type: "string"},
-                    account: {
-                        type: "object",
-                        additionalProperties: false,
-                        properties: {email: {type: "string"}, organization: {type: "string"}, plan: {type: "string"}},
-                    },
-                    vendor: {type: "object"},
-                },
-            },
-        },
-    },
-};
+const EXTENSION_NOTIFICATION_SCHEMAS: Record<string, object> = {};
 
 /**
  * Session updates of the AIR extension that the ACP schema does not define.

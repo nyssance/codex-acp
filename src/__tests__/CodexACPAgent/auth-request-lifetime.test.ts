@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import open from "open";
+import {AcpV2Connection} from "../../ACPSessionConnection";
 import type {CodexAcpServer} from "../../CodexAcpServer";
 import {connectSession, type PromptSession} from "./v2-prompt-harness";
 
@@ -39,7 +40,8 @@ describe.each([1, 2] as const)("ACP v%s auth request lifetime", version => {
             onAgent: current => {
                 agent = current;
                 // @ts-expect-error Inspect the actual client send boundary.
-                notifications = vi.spyOn(current.connection, "notify").mock.calls;
+                const connection = current.connection;
+                notifications = vi.spyOn(AcpV2Connection.of(connection)?.client ?? connection, "notify").mock.calls;
             },
         });
         let h: PromptSession | null = null;
@@ -47,10 +49,10 @@ describe.each([1, 2] as const)("ACP v%s auth request lifetime", version => {
             await writing.promise;
             agent.handleAccountUpdated({authMode: "apikey", planType: null, reason: null});
             await new Promise<void>(resolve => setImmediate(resolve));
-            expect(notifications.filter(call => call[0] === "_auth/status_update")).toEqual([]);
+            expect(notifications.filter(call => call[0] === "auth/status_update")).toEqual([]);
             release.resolve();
             h = await connecting;
-            await vi.waitFor(() => expect(notifications.some(call => call[0] === "_auth/status_update")).toBe(true));
+            await vi.waitFor(() => expect(notifications.some(call => call[0] === "auth/status_update")).toBe(true));
             const initialized = h.wireMessages.findIndex(frame => "result" in frame && frame.result !== null
                 && typeof frame.result === "object" && "protocolVersion" in frame.result);
             const status = h.wireMessages.findIndex(frame => "method" in frame && frame.method.includes("auth/status_update"));

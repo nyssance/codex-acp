@@ -148,10 +148,9 @@ describe("session start messages", () => {
         it(`${profile}: records the auth status after initialize and the available commands of every scenario`, () => {
             for (const each of SCENARIOS) {
                 const messages = recording(profile, each.name);
-                expect(messages.slice(0, 3).map(message => `${message.direction} ${message.method}`), each.name)
-                    .toEqual(["response initialize", "notify _auth/status_update", "notify auth/status_update"]);
-                expect(messages[1]!.params, each.name).toEqual({authStatus: {kind: "none", label: "Not logged in"}});
-                expect(messages[2]!.params, each.name).toEqual({state: "not_required"});
+                expect(messages.slice(0, 2).map(message => `${message.direction} ${message.method}`), each.name)
+                    .toEqual(["response initialize", "notify auth/status_update"]);
+                expect(messages[1]!.params, each.name).toEqual({state: "not_required"});
                 expect(updates(profile, each.name).filter(update => update["sessionUpdate"] === "available_commands_update"),
                     each.name).toHaveLength(1);
             }
@@ -159,10 +158,10 @@ describe("session start messages", () => {
     }
 
     it("validates the auth status notification", () => {
-        const auth = (params: unknown): RecordedMessage => ({direction: "notify", method: "_auth/status_update", params});
-        expect(schemaErrors(auth({authStatus: {kind: "none", label: "Not logged in"}}))).toEqual([]);
-        expect(schemaErrors(auth({authStatus: {kind: "unknown", label: "Not logged in"}}))).not.toEqual([]);
-        expect(schemaErrors(auth({authStatus: {kind: "none"}}))).not.toEqual([]);
+        const auth = (params: unknown): RecordedMessage => ({direction: "notify", method: "auth/status_update", params});
+        expect(schemaErrors(auth({state: "not_required"}))).toEqual([]);
+        expect(schemaErrors(auth({state: 1}))).not.toEqual([]);
+        expect(schemaErrors(auth({}))).not.toEqual([]);
         expect(schemaErrors({direction: "notify", method: "_unknown/extension", params: {}})).not.toEqual([]);
     });
 });

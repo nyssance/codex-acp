@@ -1,12 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {ResponseError} from "vscode-jsonrpc/node";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 import {
     createCodexMockTestFixture,
     createTestModel,
     type CodexMockTestFixture,
     type MethodCallEvent,
 } from "../acp-test-utils";
-import {AUTH_STATUS_UPDATE_METHOD, type AuthStatus} from "../../AuthStatusMeta";
 import {ModelId} from "../../ModelId";
 import type {GetAccountResponse} from "../../app-server/v2";
 
@@ -24,8 +24,11 @@ const SIGNED_IN: GetAccountResponse = {
 
 /** The grace time of `session/load`, see `ACCOUNT_READ_LOAD_GRACE_MS`. */
 const ACCOUNT_READ_LOAD_GRACE_MS = 1_000;
-const SIGNED_IN_STATUS: AuthStatus = {kind: "account", label: "ChatGPT Plus", account: {email: "user@example.com", plan: "plus"}};
-const NONE_STATUS: AuthStatus = {kind: "none", label: "Not logged in"};
+const SIGNED_IN_STATUS: acp.AuthStatusResponse = {
+    state: "authenticated",
+    accounts: [{label: "ChatGPT Plus", active: true, email: "user@example.com"}],
+};
+const NONE_STATUS: acp.AuthStatusResponse = {state: "unauthenticated"};
 
 /** The error of `account/read` when the backend refused the token, also after a refresh. */
 function unauthorized(): ResponseError<unknown> {
@@ -65,10 +68,10 @@ function routingFailure(): ResponseError<unknown> {
     return new ResponseError(-32603, "workspace routing discovery failed");
 }
 
-function authStatusUpdates(fixture: CodexMockTestFixture): AuthStatus[] {
+function authStatusUpdates(fixture: CodexMockTestFixture): acp.AuthStatusResponse[] {
     return fixture.getAcpConnectionEvents([])
-        .filter((event: MethodCallEvent) => event.method === "notify" && event.args[0] === AUTH_STATUS_UPDATE_METHOD)
-        .map((event: MethodCallEvent) => (event.args[1] as {authStatus: AuthStatus}).authStatus);
+        .filter((event: MethodCallEvent) => event.method === "notify" && event.args[0] === acp.methods.client.auth.statusUpdate)
+        .map((event: MethodCallEvent) => event.args[1] as acp.AuthStatusResponse);
 }
 
 function historyTexts(fixture: CodexMockTestFixture): string[] {
@@ -162,7 +165,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
         await fixture.getCodexAcpAgent().loadSession({sessionId: SESSION_ID, cwd: "/test/project", mcpServers: []});
         await drainScheduledWork();
 
-        expect(before).toEqual([{kind: "account", label: "ChatGPT Plus", account: {email: "user@example.com", plan: "plus"}}]);
+        expect(before).toEqual([SIGNED_IN_STATUS]);
         expect(authStatusUpdates(fixture)).toEqual(before);
         expect(fixture.getCodexAcpAgent().getSessionState(SESSION_ID).account).toEqual(SIGNED_IN.account);
     });
@@ -368,7 +371,10 @@ describe("CodexACPAgent - an unavailable account read", () => {
             read.resolve(SIGNED_IN);
             await drainScheduledWork();
 
-            expect(authStatusUpdates(fixture)).toEqual([SIGNED_IN_STATUS, {kind: "api_key", label: "OpenAI API key"}]);
+            expect(authStatusUpdates(fixture)).toEqual([
+                SIGNED_IN_STATUS,
+                {state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]},
+            ]);
         });
 
         it("fails the load with the resume error after the grace time when the read is still pending", async () => {
@@ -442,7 +448,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
         expect(agent.getSessionState(SESSION_ID).account).toBeNull();
     });
 
-    describe("authentication/status", () => {
+    describe("auth/status", () => {
         it("answers the last known ChatGPT account when the read is unavailable", async () => {
             const fixture = fixtureWithSession();
             const appServer = fixture.getCodexAppServerClient();
@@ -450,8 +456,9 @@ describe("CodexACPAgent - an unavailable account read", () => {
             appServer.configRead = vi.fn().mockResolvedValue({config: {}});
             await initialize(fixture);
 
-            await expect(fixture.getCodexAcpAgent().extMethod("authentication/status", {}))
-                .resolves.toEqual({type: "chat-gpt", email: "user@example.com"});
+            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(SIGNED_IN_STATUS);
+            await drainScheduledWork();
+            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(SIGNED_IN_STATUS);
         });
 
         it("answers unauthenticated when the read finds a revoked token", async () => {
@@ -461,8 +468,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
             appServer.configRead = vi.fn().mockResolvedValue({config: {}});
             await initialize(fixture);
 
-            await expect(fixture.getCodexAcpAgent().extMethod("authentication/status", {}))
-                .resolves.toEqual({type: "unauthenticated"});
+            expect(fixture.getCodexAcpAgent().authStatus()).toEqual(NONE_STATUS);
         });
     });
 

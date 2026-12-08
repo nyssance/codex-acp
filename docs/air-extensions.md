@@ -64,7 +64,7 @@ Only these differences are allowed:
   no output after a tool call ended, a terminal status for a replayed image generation,
   the command as the title of a command approval, and `<server>: <tool>` as the title of an MCP tool call.
 - Feature changes for every client: the `/mcp` command has a new description and an input hint.
-  The adapter advertises [`auth.status`](auth-status.md) and sends `auth/status_update` alongside the legacy `_auth/status_update`.
+  The adapter advertises [`auth.status`](auth-status.md) and sends `auth/status_update`; the interim `_auth/status_update` and the v1 `authentication/status` and `authentication/logout` methods are gone.
   Session `configOptions` list model, reasoning effort, fast mode, permissions mode, and collaboration mode
   in that order, omitting unavailable options.
   The first recorded text prompt starts automatic naming during the turn. Its text supplies the fallback title if generation or saving fails.
@@ -78,12 +78,11 @@ See [JetBrains shared keys](#jetbrains-shared-keys) and [Zed conventions](#zed-c
 [Codex items and ACP fields](#codex-items-and-acp-fields) lists the fields of each client.
 
 The scenario tests in `src/__tests__/scenarios/` record every outbound message for three client profiles.
-This includes the `_auth/status_update` notification and the `available_commands_update` of the session start.
+This includes the `auth/status_update` notification and the `available_commands_update` of the session start.
 The profiles are a plain ACP client, Zed, and AIR.
 The tests validate only the standard ACP messages against the ACP schema.
 The ACP schema does not define the AIR session updates of subagents and async tasks.
 For these updates, the tests check only the `SessionNotification` envelope: the `sessionId`, the update kind, and `_meta`.
-The ACP schema also defines no `_auth/status_update`, so the tests validate it against the payload in `src/AuthStatusMeta.ts`.
 They keep the AIR messages as snapshots, one message per line.
 They compare the messages of the plain client and of Zed with the messages of the adapter before these extensions.
 The comparison applies only the differences above.
@@ -262,7 +261,6 @@ The adapter keeps them where they are.
 | `is_mcp_tool_approval` | `session/request_permission` request `_meta.is_mcp_tool_approval: true` | The permission request approves an MCP tool call. |
 | `steering` | `initialize` response `_meta.steering = {supported: true}` | The agent accepts `_session/steering` for a running turn; see [session steering](steering.md). |
 | `quota` | `PromptResponse._meta.quota` | Token usage of the whole turn, the same counts as `PromptResponse.usage`: `token_count` and one `model_usage` entry for the current model, or `null` and `[]` when Codex reported no usage for the prompt, as for a prompt that started no turn. |
-| `authStatus` | `initialize` response `agentCapabilities._meta.authStatus` | The agent pushes `_auth/status_update`. The object carries no payload. |
 
 ## Auth source display
 

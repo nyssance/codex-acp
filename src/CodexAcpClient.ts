@@ -76,7 +76,6 @@ import type {
     UserInput,
 } from "./app-server/v2";
 import packageJson from "../package.json";
-import type {AuthenticationStatusResponse} from "./AcpExtensions";
 import {createCodexCollaborationMode} from "./CollaborationModeConfig";
 import type {ModeKind} from "./app-server/ModeKind";
 import {arePathBasenamesEqual, arePathsEqual, isAbsolutePathLike, isAbsoluteProtocolPath} from "./PathUtils";
@@ -439,43 +438,6 @@ export class CodexAcpClient {
         );
     }
 
-
-    async getAuthenticationStatus(): Promise<AuthenticationStatusResponse> {
-        const modelProvider = await this.getCurrentModelProvider();
-        if (modelProvider) {
-            return {
-                type: "gateway",
-                name: modelProvider,
-            };
-        }
-        const account = (await this.getAccount()).account;
-        if (account === null) {
-            return {
-                type: "unauthenticated",
-            };
-        }
-        switch (account.type) {
-            case "apiKey":
-                return {
-                    type: "api-key",
-                };
-            case "chatgpt":
-                return {
-                    type: "chat-gpt",
-                    email: account.email ?? "",
-                };
-            case "amazonBedrock":
-                return {
-                    type: "gateway",
-                    name: "amazonBedrock",
-                };
-            case "gcp":
-                return {
-                    type: "gateway",
-                    name: "gcp",
-                };
-        }
-    }
 
     /**
      * The provider that actually serves requests, ACP-configured gateway

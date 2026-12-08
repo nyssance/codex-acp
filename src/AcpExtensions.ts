@@ -28,14 +28,8 @@ import {
 } from "./SessionRead";
 
 export {
-    AUTH_STATUS_META_KEY,
-    AUTH_STATUS_UPDATE_METHOD,
-    authStatusCapability,
-    sameAuthStatus,
     type AuthStatus,
-    type AuthStatusCapability,
     type AuthStatusKind,
-    type AuthStatusUpdateNotification,
 } from "./AuthStatusMeta";
 
 export {
@@ -95,9 +89,7 @@ export type LegacyResumeSessionResponse = ResumeSessionResponse & {
 }
 
 export type ExtMethodRequest =
-    AuthenticationStatusRequest
-    | AuthenticationLogoutRequest
-    | LegacySetSessionModelExtRequest
+    LegacySetSessionModelExtRequest
     | SessionSteeringExtRequest
     | SessionReadExtRequest
     | GoalControlExtRequest
@@ -105,9 +97,7 @@ export type ExtMethodRequest =
     | SessionRewindExtRequest
 
 export function isExtMethodRequest(request: { method: string, params: Record<string, unknown> }): request is ExtMethodRequest {
-    return request.method === "authentication/status"
-        || request.method === "authentication/logout"
-        || request.method === LEGACY_SET_SESSION_MODEL_METHOD
+    return request.method === LEGACY_SET_SESSION_MODEL_METHOD
         || request.method === GOAL_CONTROL_METHOD
         || request.method === LEGACY_GOAL_CONTROL_METHOD
         || request.method === SESSION_STEERING_METHOD
@@ -115,18 +105,6 @@ export function isExtMethodRequest(request: { method: string, params: Record<str
         || request.method === ASYNC_TASK_STOP_METHOD
         || request.method === SESSION_REWIND_METHOD;
 }
-
-/**
- * @deprecated Legacy pull method; it drops the ChatGPT `planType` and predates
- * the standard `logout` method. Listen to the `authStatus` extension instead:
- * the agent pushes `_auth/status_update` (see `AuthStatusMeta.ts`), which
- * follows the upstream auth-identity RFD.
- */
-export type AuthenticationStatusRequest = { method: "authentication/status", params: {} }
-export type AuthenticationStatusResponse = { type: "api-key" } | { type: "chat-gpt", email: string } | { type: "gateway", name: string } | { type: "unauthenticated" }
-
-export type AuthenticationLogoutRequest = { method: "authentication/logout", params: {} }
-export type AuthenticationLogoutResponse = {}
 
 export type LegacySetSessionModelExtRequest = {
     method: typeof LEGACY_SET_SESSION_MODEL_METHOD;

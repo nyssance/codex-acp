@@ -1,18 +1,6 @@
 {
   "method": "notify",
   "args": [
-    "_auth/status_update",
-    {
-      "authStatus": {
-        "kind": "none",
-        "label": "Not logged in"
-      }
-    }
-  ]
-}
-{
-  "method": "notify",
-  "args": [
     "auth/status_update",
     {
       "state": "not_required"

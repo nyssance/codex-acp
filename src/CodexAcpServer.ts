@@ -140,11 +140,7 @@ import {AcpClientDelivery} from "./AcpClientDelivery";
 import {throwIfRequestCancelled, withRequestCancellation} from "./RequestCancellation";
 import {type AcpMcpServer, type WithAcpMcpServers} from "./McpServerConfig";
 import {
-    AUTH_STATUS_META_KEY,
-    AUTH_STATUS_UPDATE_METHOD,
-    authStatusCapability,
     type AuthStatus,
-    type AuthenticationStatusResponse,
     GOAL_CONTROL_ACTIONS,
     GOAL_CONTROL_METHOD,
     GOAL_EXTENSION_VERSION,
@@ -253,7 +249,6 @@ import {
     fromAccount,
     fromAccountUpdated,
     gatewayStatus,
-    sameAuthStatus,
     toAcpAuthStatus,
 } from "./AuthStatusMeta";
 import {randomUUID} from "node:crypto";
@@ -1027,11 +1022,6 @@ export class CodexAcpServer {
                     http: true,
                     sse: false
                 },
-                _meta: {
-                    // Presence means "this agent pushes `_auth/status_update`". It
-                    // never carries a payload, and the client never asks for one.
-                    [AUTH_STATUS_META_KEY]: authStatusCapability(),
-                },
             },
             authMethods: getCodexAuthMethods(_params.clientCapabilities),
             _meta: this.initializeExtensionsMeta(1),
@@ -1093,10 +1083,6 @@ export class CodexAcpServer {
                 },
                 auth: {
                     status: {},
-                    _meta: {
-                        // Presence means "this agent pushes `_auth/status_update`".
-                        [AUTH_STATUS_META_KEY]: authStatusCapability(),
-                    },
                 },
                 providers: {},
                 session: {
@@ -1295,12 +1281,6 @@ export class CodexAcpServer {
             return {};
         }
         switch (methodRequest.method) {
-            case "authentication/status":
-                return await this.readAuthenticationStatus();
-            case "authentication/logout": {
-                await this.logout({});
-                return {};
-            }
             case LEGACY_SET_SESSION_MODEL_METHOD:
                 return await this.unstable_setSessionModel(this.parseLegacySetSessionModelParams(methodRequest.params));
             case SESSION_STEERING_METHOD:
@@ -1368,33 +1348,6 @@ export class CodexAcpServer {
                 }
                 return {};
             }
-        }
-    }
-
-    /**
-     * Answers `authentication/status`.
-     *
-     * An unavailable account read still tells that the agent has a ChatGPT login, because only such a login
-     * runs the routing discovery, see {@link isAccountReadUnavailableError}. The answer is then `chat-gpt` with
-     * the email of the last known account, or an empty email. A read that failed because the login does not
-     * work answers `unauthenticated`, see {@link isAccountReadAuthFailureError}. Another error rejects.
-     */
-    private async readAuthenticationStatus(): Promise<AuthenticationStatusResponse> {
-        const appServer = this.ensureAppServer();
-        if (appServer) await appServer;
-        try {
-            return await this.runWithProcessCheck(() => this.codexAcpClient.getAuthenticationStatus());
-        } catch (error) {
-            if (isAccountReadUnavailableError(error)) {
-                logger.log("Account read unavailable, so the authentication status uses the last known account", {error: String(error)});
-                const {account} = this.lastAccountRead;
-                return {type: "chat-gpt", email: account?.type === "chatgpt" ? account.email ?? "" : ""};
-            }
-            if (isAccountReadAuthFailureError(error)) {
-                logger.log("The account read found that the agent needs a login", {error: String(error)});
-                return {type: "unauthenticated"};
-            }
-            throw error;
         }
     }
 
@@ -3741,7 +3694,7 @@ export class CodexAcpServer {
     }
 
     /**
-     * Schedules the connection's first `_auth/status_update`: one account read,
+     * Schedules the connection's first `auth/status_update`: one account read,
      * pushed whatever it says, including `none`.
      *
      * Routed connections publish at the response-write boundary. Direct callers
@@ -3824,7 +3777,7 @@ export class CodexAcpServer {
     }
 
     /**
-     * Pushes `_auth/status_update` for the freshly read account of a provider.
+     * Pushes `auth/status_update` for the freshly read account of a provider.
      * Agent-owned gateway authentication wins; a client-driven provider
      * override is ignored and the agent-owned login is reported instead.
      */
@@ -3908,17 +3861,13 @@ export class CodexAcpServer {
      */
     private async setAuthStatus(next: AuthStatus): Promise<void> {
         if (this.initializeResponseDelivery === "pending") return;
-        const legacyChanged = !sameAuthStatus(this.currentAuthStatus, next);
         const status = toAcpAuthStatus(next, this.lastAccountRead);
         const changed = !isDeepStrictEqual(status, this.acpAuthStatus);
         this.currentAuthStatus = next;
         this.acpAuthStatus = status;
-        // Schedule both before yielding so concurrent observations stay in order on each wire.
+        if (!changed) return;
         try {
-            await Promise.all([
-                legacyChanged && this.connection.notify(AUTH_STATUS_UPDATE_METHOD, {authStatus: next}),
-                changed && (AcpV2Connection.of(this.connection)?.client ?? this.connection).notify(acp.methods.client.auth.statusUpdate, status),
-            ]);
+            await (AcpV2Connection.of(this.connection)?.client ?? this.connection).notify(acp.methods.client.auth.statusUpdate, status);
         } catch (error) {
             logger.log("Failed to send auth status update", {error: String(error)});
         }

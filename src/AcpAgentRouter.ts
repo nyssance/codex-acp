@@ -34,11 +34,6 @@ import {
     sessionRenameParamsParser,
 } from "./SessionIndex";
 
-const emptyExtensionParamsParser = z.preprocess(
-    (params) => params ?? {},
-    z.object({}).passthrough()
-);
-
 const providersModelsParamsParser = z.preprocess(
     (params) => params ?? {},
     z.object({candidateModels: z.array(z.string()).nullish()}).passthrough()
@@ -241,8 +236,6 @@ function createRouter(
         .onRequest(PROVIDERS_MODELS_METHOD, providersModelsParamsParser, (ctx) => getAgent().listKnownModels(ctx.params))
         .onRequest(acp.methods.agent.session.prompt, (ctx) => getAgent(ctx.params).prompt(ctx.params, ctx.signal))
         .onNotification(acp.methods.agent.session.cancel, (ctx) => getAgent().cancel(ctx.params))
-        .onRequest("authentication/status", emptyExtensionParamsParser, (ctx) => getAgent().extMethod("authentication/status", ctx.params))
-        .onRequest("authentication/logout", emptyExtensionParamsParser, (ctx) => getAgent().extMethod("authentication/logout", ctx.params))
         .onRequest(LEGACY_SET_SESSION_MODEL_METHOD, legacySetSessionModelParamsParser, (ctx) => getAgent(ctx.params).extMethod(LEGACY_SET_SESSION_MODEL_METHOD, ctx.params))
         .onRequest(SESSION_STEERING_METHOD, sessionSteerParamsParser, (ctx) => getAgent(ctx.params).extMethod(SESSION_STEERING_METHOD, ctx.params))
         .onRequest(SESSION_READ_METHOD, sessionReadParamsParser, (ctx) => getAgentForPaths({sessionId: ctx.params.sessionId, cwd: ctx.params.cwd ?? null}).readSession(ctx.params, ctx.signal))
@@ -295,7 +288,6 @@ function createRouter(
         .onRequest(acpV2.methods.agent.session.setTitle, (ctx) => forStoredSessionV2(ctx.params, agent => agent.setSessionTitle(ctx.params)))
         .onRequest(acpV2.methods.agent.session.archive, (ctx) => getAgent(ctx.params).setSessionArchived(ctx.params, true))
         .onRequest(acpV2.methods.agent.session.unarchive, (ctx) => getAgent(ctx.params).setSessionArchived(ctx.params, false))
-        // The v1-only `authentication/status|logout` extensions are not registered on v2.
         .onRequest(acpV2.methods.agent.auth.login, (ctx) => getAgent().authenticateV2(ctx.params, ctx.requestId, ctx.signal))
         .onRequest(acpV2.methods.agent.auth.logout, (ctx) => getAgent().logoutV2(ctx.params))
         .onRequest(acpV2.methods.agent.auth.status, () => getAgent().authStatus())

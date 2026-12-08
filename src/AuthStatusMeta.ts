@@ -4,36 +4,19 @@ import type {AuthMode} from "./app-server/AuthMode";
 import type {PlanType} from "./app-server/PlanType";
 
 /**
- * `authStatus` — interim `_meta`-based ACP extension that reports the auth
- * identity of the connection (the agent process serving this ACP connection).
+ * The agent's own picture of the login behind this connection, from which the ACP
+ * `auth/status` answer and `auth/status_update` notification are rendered
+ * ({@link toAcpAuthStatus}).
  *
- * The legacy extension pushes `_auth/status_update` with `{authStatus}`.
- * ACP v1 and v2 also expose the same observation through `auth/status` and
- * `auth/status_update`. All three are connection-scoped.
+ * The agent reads it once after `initialize`, then on a completed `authenticate` or
+ * `logout`, on each session create/fork/load (a refused session reports too — the client
+ * must know which account was refused), and on the app-server `account/updated` push,
+ * which maps straight onto a status ({@link fromAccountUpdated}). That push is the free
+ * freshness channel for a login or a logout made in another terminal, so there are no
+ * timers here and no re-read at a turn boundary.
  *
- * The agent pushes:
- * - once after `initialize`, as soon as it knows its identity, including
- *   `none`. That first push is unconditional and is sent after the `initialize`
- *   response;
- * - on every change it observes afterwards, and only on change
- *   ({@link sameAuthStatus}): a completed `authenticate` or `logout`, each
- *   session create/fork/load (a refused session reports too — the client must
- *   know which account was refused), and the app-server `account/updated` push,
- *   which the agent maps straight onto a status ({@link fromAccountUpdated}).
- *
- * `account/updated` is the free freshness channel for a login or a logout made
- * in another terminal, so there are no timers here and no re-read at a turn
- * boundary.
- *
- * An agent that cannot learn its identity pushes nothing, and the client shows
- * "not reported". `kind: "none"` is not that case: it is a known logged-out
- * state, and it is reported.
- *
- * Older clients can keep using the extension without knowing about `auth.status`.
+ * `kind: "none"` is a known logged-out state, and it is reported.
  */
-export const AUTH_STATUS_UPDATE_METHOD = "_auth/status_update";
-export const AUTH_STATUS_META_KEY = "authStatus";
-
 /** Category of the credential the agent uses. Clients tolerate unknown values. */
 export type AuthStatusKind = "account" | "api_key" | "gateway" | "external" | "none";
 
@@ -57,23 +40,6 @@ export interface AuthStatus {
     account?: AuthStatusAccount;
     /** Vendor-namespaced extras. */
     vendor?: Record<string, unknown>;
-}
-
-/** Params of the `_auth/status_update` notification. */
-export type AuthStatusUpdateNotification = {
-    authStatus: AuthStatus;
-}
-
-/**
- * Capability advertised in the `initialize` response under
- * `agentCapabilities._meta.authStatus`: an empty object whose presence means
- * "this agent pushes its identity". It is never a status payload, and it gates
- * nothing the client sends — the client only listens.
- */
-export type AuthStatusCapability = {}
-
-export function authStatusCapability(): AuthStatusCapability {
-    return {};
 }
 
 /** Only display fields reach ACP; in particular don't copy the account/read result or gateway config. */
@@ -293,27 +259,3 @@ export function accountFromUpdated(notification: AccountUpdatedNotification, pre
     }
 }
 
-/**
- * Do two payloads carry the same information? Compares every rendered field,
- * so a richer read of the same login is NOT the same. Callers use it to drop a
- * push that would tell the client nothing new: the identity is read on many
- * occasions (`initialize`, each session create, each `account/updated`) and
- * almost all of them see the login that is already reported.
- *
- * A missing `previous` means "nothing reported yet", which never equals a payload.
- */
-export function sameAuthStatus(previous: AuthStatus | null | undefined, next: AuthStatus): boolean {
-    if (!previous) {
-        return false;
-    }
-    return previous.kind === next.kind
-        && previous.label === next.label
-        && previous.detail === next.detail
-        && previous.account?.email === next.account?.email
-        && previous.account?.organization === next.account?.organization
-        && previous.account?.plan === next.account?.plan
-        // Vendor extras are an open bag, so compare them structurally. Both
-        // sides are built here from the same key order, so a string compare is
-        // enough and costs nothing on the usual `undefined`/`undefined` pair.
-        && JSON.stringify(previous.vendor) === JSON.stringify(next.vendor);
-}

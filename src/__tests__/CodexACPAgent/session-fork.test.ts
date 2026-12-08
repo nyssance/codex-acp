@@ -31,12 +31,8 @@ describe("ACP session fork", () => {
 
         expect(response.sessionId).toBe("fork-id");
         expect(agent.getSessionState("fork-id").cwd).toBe("/workspace");
-        // Forking reports the login to both standard and legacy clients.
+        // Forking reports the login.
         expect(fixture.getAcpConnectionEvents([])).toEqual([
-            {
-                method: "notify",
-                args: ["_auth/status_update", {authStatus: {kind: "none", label: "Not logged in"}}],
-            },
             {method: "notify", args: ["auth/status_update", {state: "not_required"}]},
         ]);
         expect(forkSpy).toHaveBeenCalledWith({

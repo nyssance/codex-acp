@@ -67,8 +67,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         await keyFixture.getCodexAcpClient().logout();
 
 
-        const unauthenticatedResponse = await keyFixture.getCodexAcpAgent().extMethod("authentication/status", {});
-        expect(unauthenticatedResponse).toEqual({type: "unauthenticated"});
+        await vi.waitFor(() => expect(keyFixture.getCodexAcpAgent().authStatus()).toEqual({state: "unauthenticated"}));
 
         await awaitFirstAuthStatusPush(keyFixture);
         keyFixture.clearCodexConnectionDump();
@@ -126,12 +125,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             approvalPolicy: "on-request",
             approvalsReviewer: "approvalsReviewer",
         });
-        const authenticatedResponse = await keyFixture.getCodexAcpAgent().extMethod("authentication/status", {});
-        expect(authenticatedResponse).toEqual({type: "api-key"});
+        await vi.waitFor(() => expect(keyFixture.getCodexAcpAgent().authStatus()).toEqual({state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]}));
 
         await keyFixture.getCodexAcpAgent().logout({});
-        const logoutResponse = await keyFixture.getCodexAcpAgent().extMethod("authentication/status", {});
-        expect(logoutResponse).toEqual({type: "unauthenticated"});
+        await vi.waitFor(() => expect(keyFixture.getCodexAcpAgent().authStatus()).toEqual({state: "unauthenticated"}));
     });
 
     it('should authenticate with CODEX_API_KEY from the environment', async () => {
@@ -160,7 +157,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 apiKey: "CODEX_ENV_TOKEN",
             }
         });
-        await expect(codexAcpAgent.extMethod("authentication/status", {})).resolves.toEqual({type: "api-key"});
+        await vi.waitFor(() => expect(codexAcpAgent.authStatus()).toEqual({state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]}));
     });
 
     it('should fall back to OPENAI_API_KEY from the environment', async () => {
@@ -189,7 +186,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 apiKey: "OPENAI_ENV_TOKEN",
             }
         });
-        await expect(codexAcpAgent.extMethod("authentication/status", {})).resolves.toEqual({type: "api-key"});
+        await vi.waitFor(() => expect(codexAcpAgent.authStatus()).toEqual({state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]}));
     });
 
     it('should report a clear error when the selected API key env var is missing', async () => {
@@ -388,8 +385,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         await codexAcpAgent.authenticate(authRequest);
         expect(await gatewayFixture.getCodexAcpClient().readAuthRequirement()).toEqual({required: false, account: null});
 
-        const authenticatedResponse = await gatewayFixture.getCodexAcpAgent().extMethod("authentication/status", {});
-        expect(authenticatedResponse).toEqual({type: "gateway", name: "custom-gateway"});
+        await vi.waitFor(() => expect(gatewayFixture.getCodexAcpAgent().authStatus()).toEqual({
+            state: "authenticated",
+            accounts: [{label: "Custom model gateway", active: true, description: "custom-gateway"}],
+        }));
 
         const newSessionResponse = await codexAcpAgent.newSession({cwd: "", mcpServers: []});
         expect(newSessionResponse.sessionId).toBeDefined();
@@ -447,16 +446,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
 
         const gatewayStatusDump = authFixture.getAcpConnectionDump([]);
         expect(gatewayStatusDump).toContain("**Account:** not logged in");
-    });
-
-    it('supports legacy authentication/logout ext method', async () => {
-        const mockFixture = createCodexMockTestFixture();
-        const codexAcpAgent = mockFixture.getCodexAcpAgent();
-
-        const logoutSpy = vi.spyOn(codexAcpAgent, "logout").mockResolvedValue();
-
-        await expect(codexAcpAgent.extMethod("authentication/logout", {})).resolves.toEqual({});
-        expect(logoutSpy).toHaveBeenCalledWith({});
     });
 
     it('sets the session additional skill roots before thread start, without a skill reload', async () => {

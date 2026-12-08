@@ -69,7 +69,7 @@ export async function createAuthenticatedFixture(
         });
 
         const authenticationStatus = await getAuthenticationStatus(connection);
-        if (authenticationStatus["type"] !== "api-key") {
+        if (authenticationStatus.state !== "authenticated" || authenticationStatus.accounts?.[0]?.label !== "OpenAI API key") {
             throw new Error(`Unexpected authentication status: ${JSON.stringify(authenticationStatus)}`);
         }
     }, extraEnv, mcpServers, airCapabilities);
@@ -95,7 +95,7 @@ export async function createGatewayFixture(
         });
 
         const authenticationStatus = await getAuthenticationStatus(connection);
-        if (authenticationStatus["type"] !== "gateway" || authenticationStatus["name"] !== "custom-gateway") {
+        if (authenticationStatus.state !== "authenticated" || authenticationStatus.accounts?.[0]?.description !== "custom-gateway") {
             throw new Error(`Unexpected authentication status: ${JSON.stringify(authenticationStatus)}`);
         }
     });
@@ -154,6 +154,6 @@ export function requireLiveApiKey(): string {
     return apiKey;
 }
 
-async function getAuthenticationStatus(connection: acp.ClientContext): Promise<Record<string, unknown>> {
-    return await connection.request<Record<string, unknown>>("authentication/status", {});
+async function getAuthenticationStatus(connection: acp.ClientContext): Promise<acp.AuthStatusResponse> {
+    return await connection.request(acp.methods.agent.auth.status, {});
 }

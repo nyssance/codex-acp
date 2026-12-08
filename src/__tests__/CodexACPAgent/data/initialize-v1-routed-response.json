@@ -31,9 +31,6 @@
       "acp": true,
       "http": true,
       "sse": false
-    },
-    "_meta": {
-      "authStatus": {}
     }
   },
   "authMethods": [
