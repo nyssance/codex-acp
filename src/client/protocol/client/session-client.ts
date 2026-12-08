@@ -123,6 +123,8 @@ export type ClientState = {
     connection: ConnectionState;
     connectionError: string | null;
     agent: acp.InitializeResponse | null;
+    /** The login the agent reports (`auth/status`); `null` until it has, and for an agent that never does. */
+    authStatus: acp.AuthStatusResponse | null;
     sessions: Record<string, Session>;
     sessionList: SessionSummary[];
     sessionListLoaded: boolean;
@@ -282,6 +284,7 @@ export class SessionClient<State extends ClientState = ClientState> {
             connection: "disconnected",
             connectionError: null,
             agent: null,
+            authStatus: null,
             sessions: {},
             sessionList: [],
             sessionListLoaded: false,
@@ -359,6 +362,9 @@ export class SessionClient<State extends ClientState = ClientState> {
                         this.onUpdate(update.sessionId, update.update);
                         break;
                     }
+                    case "auth/status_update":
+                        this.patch({authStatus: params as acp.AuthStatusUpdateNotification});
+                        break;
                     case "_alwith/replay_started": {
                         const {sessionId, replayId} = params as {
                             sessionId: string;
@@ -402,6 +408,13 @@ export class SessionClient<State extends ClientState = ClientState> {
                 connectionError: null,
                 agent: agent.initialized,
             });
+            // An agent pushes its login only when it changes, so one that was already running is asked.
+            if (agent.initialized.capabilities?.auth?.status) {
+                void agent.request("auth/status", {}).then(status => {
+                    if (this.agent === agent && this.state.authStatus === null)
+                        this.patch({authStatus: status as acp.AuthStatusResponse});
+                });
+            }
         } catch (error) {
             this.agent = null;
             this.patch({
@@ -488,6 +501,7 @@ export class SessionClient<State extends ClientState = ClientState> {
         this.patch({
             connection: "disconnected",
             connectionError: this.disconnectedMessage(),
+            authStatus: null,
             sessionListLoading: false,
             sessions,
             actions: [],

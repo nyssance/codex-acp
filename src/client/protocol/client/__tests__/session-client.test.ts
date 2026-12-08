@@ -87,6 +87,29 @@ test("a Runtime that already runs the agent is attached, not restarted, and pend
     });
 });
 
+test("the login the agent reports is asked for on connect, follows its pushes and is dropped with the agent", async () => {
+    const signedOut = {state: "unauthenticated"} as const;
+    const {client, fake} = await make(agent => {
+        agent.authStatus.current = signedOut;
+    });
+    await until(() => client.state.authStatus !== null);
+    expect(client.state.authStatus).toEqual(signedOut);
+
+    const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]} as const;
+    await fake.pushAuthStatus(signedIn);
+    await until(() => client.state.authStatus?.state === "authenticated");
+    expect(client.state.authStatus).toEqual(signedIn);
+
+    client.disconnect();
+    expect(client.state.authStatus).toBeNull();
+});
+
+test("an agent that reports no login is not asked for one", async () => {
+    const {client} = await make();
+    expect(client.state.agent?.capabilities?.auth?.status).toBeUndefined();
+    expect(client.state.authStatus).toBeNull();
+});
+
 test("a reload reuses a running agent that has no sessions", async () => {
     const port = new FakeHubPort(() => createFakeAgent().app);
     await port.start("agent", {engine: "fake"});

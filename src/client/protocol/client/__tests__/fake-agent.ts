@@ -30,6 +30,9 @@ export type FakeAgent = {
     /** A prompt whose text the function rejects never becomes a turn. */
     rejectPrompt: {current: ((text: string) => Error | null) | null};
     pushUpdate: (sessionId: string, update: acp.SessionUpdate) => Promise<void>;
+    /** The login this agent reports; `null` is an agent without `auth/status`. */
+    authStatus: {current: acp.AuthStatusResponse | null};
+    pushAuthStatus: (status: acp.AuthStatusResponse) => Promise<void>;
     requestForm: (params: acp.CreateElicitationRequest) => Promise<acp.CreateElicitationResponse>;
     resumeResponse: {
         current: ((signal: AbortSignal) => Promise<acp.ResumeSessionResponse>) | null;
@@ -80,6 +83,7 @@ export function createFakeAgent(): FakeAgent {
     const replayUpdates: acp.SessionUpdate[] = [];
     const forkFrames: FakeAgent["forkFrames"] = [];
     const cancelled: string[] = [];
+    const authStatus: FakeAgent["authStatus"] = {current: null};
     const turnGate: FakeAgent["turnGate"] = {current: null};
     let link: acp.AgentContext | null = null;
     const optionsFor = (meta?: acp.NewSessionRequest["_meta"], current = "default-model"): acp.SessionConfigOption[] =>
@@ -91,9 +95,16 @@ export function createFakeAgent(): FakeAgent {
         return {
             protocolVersion: 2,
             info: {name: "fake-agent", version: "1"},
-            capabilities: {session: {fork: {}, systemPrompt: {}, prompt: {_meta: {codex: {replace: {}}}}}},
+            capabilities: {
+                session: {fork: {}, systemPrompt: {}, prompt: {_meta: {codex: {replace: {}}}}},
+                ...(authStatus.current !== null && {auth: {status: {}}}),
+            },
             authMethods: [{type: "agent", methodId: "chat-gpt", name: "ChatGPT"}],
         };
+    });
+    app.onRequest("auth/status", () => {
+        if (authStatus.current === null) throw acp.RequestError.methodNotFound("auth/status");
+        return authStatus.current;
     });
     app.onRequest("session/new", async ({params}) => {
         await newSessionDelay.current?.(params.cwd);
@@ -349,6 +360,12 @@ export function createFakeAgent(): FakeAgent {
         forkFrames,
         cancelled,
         resumeResponse,
+        authStatus,
+        pushAuthStatus: async status => {
+            if (link === null) throw new Error("Fake agent is not connected");
+            authStatus.current = status;
+            await link.notify("auth/status_update", status);
+        },
         requestForm: async params => {
             if (link === null) throw new Error("Fake agent is not connected");
             return link.request("elicitation/create", params);
