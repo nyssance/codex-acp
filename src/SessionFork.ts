@@ -11,7 +11,6 @@ import type {Model} from "./app-server/v2";
 import type {SessionMetadata} from "./SessionMetadata";
 import type {AcpMcpServer, WithAcpMcpServers} from "./McpServerConfig";
 import type {SessionInstructions} from "./ClientSystemPrompt";
-import type {CursorTurn} from "./SessionCursors";
 import {isRewindableThread} from "./SessionRewind";
 
 export type SessionForkDependencies = {
@@ -31,8 +30,8 @@ export type SessionForkDependencies = {
     releaseFailedFork(threadId: string): Promise<void>;
     /** `thread/fork` answered with the thread of the fork. */
     forkCreated(threadId: string): void;
-    /** Finds the turns around the cursor of a fork at a session cursor. */
-    resolveCursorTurn(sessionId: string, cursorId: string): Promise<CursorTurn>;
+    /** Finds the last turn that a fork at a session cursor keeps. */
+    resolveForkTurn(sessionId: string, cursorId: string): Promise<string>;
 };
 
 export async function forkSession(
@@ -96,7 +95,7 @@ export async function forkSession(
 
 async function resolveForkTurnId(
     request: Pick<acp.ForkSessionRequest, "sessionId" | "_meta" | "cursorId">,
-    dependencies: Pick<SessionForkDependencies, "codexClient" | "resolveCursorTurn">,
+    dependencies: Pick<SessionForkDependencies, "codexClient" | "resolveForkTurn">,
 ): Promise<string | undefined> {
     const nativeTurn = (request._meta?.["codex"] as {lastTurnId?: unknown} | undefined)?.lastTurnId;
     if (nativeTurn !== undefined) {
@@ -109,8 +108,8 @@ async function resolveForkTurnId(
         if (forkPoint) {
             throw RequestError.invalidParams(undefined, "A fork takes either a cursorId or an AIR fork point, not both");
         }
-        // The fork keeps the turns before the cursor's turn: `lastTurnId` is the last turn that stays.
-        return (await dependencies.resolveCursorTurn(request.sessionId, request.cursorId)).previousTurnId;
+        // `lastTurnId` is the last turn that stays.
+        return await dependencies.resolveForkTurn(request.sessionId, request.cursorId);
     }
     if (!forkPoint) return undefined;
 

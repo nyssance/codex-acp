@@ -817,10 +817,10 @@ export class CodexAcpClient {
         releaseFailedFork: (threadId: string) => Promise<void> = threadId => this.closeSession(threadId),
         forkCreated: (threadId: string) => void = () => {},
         previousInstructions?: SessionInstructions,
-        resolveCursorTurn?: SessionForkDependencies["resolveCursorTurn"],
+        resolveForkTurn?: SessionForkDependencies["resolveForkTurn"],
     ): Promise<SessionMetadata> {
         return this.restoreCatalogRoute(request.sessionId, () =>
-            this.forkSessionWithRoute(request, releaseFailedFork, forkCreated, previousInstructions, resolveCursorTurn),
+            this.forkSessionWithRoute(request, releaseFailedFork, forkCreated, previousInstructions, resolveForkTurn),
         );
     }
 
@@ -829,7 +829,7 @@ export class CodexAcpClient {
         releaseFailedFork: (threadId: string) => Promise<void> = threadId => this.closeSession(threadId),
         forkCreated: (threadId: string) => void = () => {},
         previousInstructions?: SessionInstructions,
-        resolveCursorTurn?: SessionForkDependencies["resolveCursorTurn"],
+        resolveForkTurn?: SessionForkDependencies["resolveForkTurn"],
     ): Promise<SessionMetadata> {
         const nativeTools = this.sessionNativeTools(request);
         const instructions = await this.resolveSessionInstructions(request, previousInstructions);
@@ -860,7 +860,7 @@ export class CodexAcpClient {
                 getCollaborationMode: sessionId => this.getCollaborationMode(sessionId),
                 releaseFailedFork,
                 forkCreated,
-                resolveCursorTurn: resolveCursorTurn ?? (async () => {
+                resolveForkTurn: resolveForkTurn ?? (async () => {
                     throw new Error("Forking at a session cursor needs a cursor resolver");
                 }),
             },
