@@ -73,3 +73,17 @@ it("preserves an upstream OAuth rejection instead of falling back to an API key"
     expect(await response.text()).toContain("OAuth rejected");
     expect(calls).toBe(1);
 });
+
+it.each([
+    ["claude-opus-5-5", "https://api.anthropic.com", 128_000],
+    ["claude-haiku-4-5", "https://api.anthropic.com", 64_000],
+    ["claude-sonnet-5-5", "https://gateway.example", 128_000],
+    ["claude-next", "https://gateway.example", 64_000],
+])("lets %s at %s write up to its own output maximum when Codex states none", async (model, baseUrl, limit) => {
+    let sent: {max_tokens?: number} = {};
+    await anthropicResponses(JSON.stringify({model, stream: true, input: "Write the page", reasoning: {effort: "high"}}), {
+        baseUrl, apiKey: "test-secret", signal: new AbortController().signal,
+        send: async (_url, init) => { sent = JSON.parse(init.body); return stream(); },
+    });
+    expect(sent.max_tokens).toBe(limit);
+});

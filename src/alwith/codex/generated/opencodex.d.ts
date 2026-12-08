@@ -35,13 +35,20 @@ export interface ProviderAdapter {
 
 export function parseRequest(body: unknown): OcxParsedRequest;
 
-export function createAnthropicAdapter(provider: {
+export interface AnthropicProvider {
     name: string;
     adapter: "anthropic";
     baseUrl: string;
     apiKey: string;
     authMode: "key" | "oauth";
-}): ProviderAdapter;
+    defaultMaxOutputTokens?: number;
+    modelMaxOutputTokens?: Record<string, number>;
+}
+
+export function createAnthropicAdapter(provider: AnthropicProvider): ProviderAdapter;
+
+/** Adds each Claude model's documented output maximum to a provider that states none. */
+export function withAnthropicModelOutputCaps(provider: AnthropicProvider): AnthropicProvider;
 
 export function createTranslatorBudget(): TranslatorBudget;
 

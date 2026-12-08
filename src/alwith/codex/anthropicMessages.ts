@@ -4,6 +4,7 @@ import {
     createTranslatorBudget,
     formatErrorResponse,
     parseRequest,
+    withAnthropicModelOutputCaps,
     type OcxParsedRequest,
 } from "./generated/opencodex.js";
 
@@ -18,6 +19,9 @@ export interface MessagesUpstream {
 
 /** opencodex names itself after Anthropic's SDK; the request is ours. */
 const USER_AGENT = "codex-acp";
+
+/** The output every Claude model accepts in one answer. */
+const CLAUDE_OUTPUT_MAXIMUM = 64_000;
 
 /** Anthropic returns the declared name unchanged, so only the flattened `namespace__name` spelling needs restoring. */
 function toolNames(parsed: OcxParsedRequest) {
@@ -54,7 +58,13 @@ export async function anthropicResponses(body: string, upstream: MessagesUpstrea
     const parsed = parseRequest(JSON.parse(body));
     if (!parsed.stream) throw new Error("Anthropic Messages routing needs a streaming Responses request");
     const budget = createTranslatorBudget();
-    const adapter = createAnthropicAdapter({name: "anthropic", adapter: "anthropic", baseUrl: upstream.baseUrl, apiKey: upstream.apiKey, authMode});
+    // Codex states no output limit and Anthropic requires one: each model gets its own maximum, so a long
+    // file or answer is not cut off part-way. Only Claude is reached here, wherever the endpoint is, so a
+    // model the table does not list gets the maximum every Claude model accepts.
+    const adapter = createAnthropicAdapter({
+        defaultMaxOutputTokens: CLAUDE_OUTPUT_MAXIMUM,
+        ...withAnthropicModelOutputCaps({name: "anthropic", adapter: "anthropic", baseUrl: upstream.baseUrl, apiKey: upstream.apiKey, authMode}),
+    });
     const request = await adapter.buildRequest(parsed, {headers: new Headers(), translatorBudget: budget, abortSignal: upstream.signal});
     const response = await upstream.send(new URL(request.url), {
         method: request.method,
