@@ -33,6 +33,8 @@ export type FakeAgent = {
     /** The login this agent reports; `null` is an agent without `auth/status`. */
     authStatus: {current: acp.AuthStatusResponse | null};
     pushAuthStatus: (status: acp.AuthStatusResponse) => Promise<void>;
+    /** `auth/status` waits for this before it answers. */
+    authStatusGate: {current: Promise<void> | null};
     requestForm: (params: acp.CreateElicitationRequest) => Promise<acp.CreateElicitationResponse>;
     resumeResponse: {
         current: ((signal: AbortSignal) => Promise<acp.ResumeSessionResponse>) | null;
@@ -84,6 +86,7 @@ export function createFakeAgent(): FakeAgent {
     const forkFrames: FakeAgent["forkFrames"] = [];
     const cancelled: string[] = [];
     const authStatus: FakeAgent["authStatus"] = {current: null};
+    const authStatusGate: FakeAgent["authStatusGate"] = {current: null};
     const turnGate: FakeAgent["turnGate"] = {current: null};
     let link: acp.AgentContext | null = null;
     const optionsFor = (meta?: acp.NewSessionRequest["_meta"], current = "default-model"): acp.SessionConfigOption[] =>
@@ -102,7 +105,8 @@ export function createFakeAgent(): FakeAgent {
             authMethods: [{type: "agent", methodId: "chat-gpt", name: "ChatGPT"}],
         };
     });
-    app.onRequest("auth/status", () => {
+    app.onRequest("auth/status", async () => {
+        await authStatusGate.current;
         if (authStatus.current === null) throw acp.RequestError.methodNotFound("auth/status");
         return authStatus.current;
     });
@@ -361,6 +365,7 @@ export function createFakeAgent(): FakeAgent {
         cancelled,
         resumeResponse,
         authStatus,
+        authStatusGate,
         pushAuthStatus: async status => {
             if (link === null) throw new Error("Fake agent is not connected");
             authStatus.current = status;

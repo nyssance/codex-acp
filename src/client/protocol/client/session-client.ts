@@ -408,12 +408,19 @@ export class SessionClient<State extends ClientState = ClientState> {
                 connectionError: null,
                 agent: agent.initialized,
             });
-            // An agent pushes its login only when it changes, so one that was already running is asked.
+            // An agent pushes its login only when it changes, so one that was already running is asked. A push
+            // that arrived first is the newer of the two and stays. An agent that goes away before it answers
+            // is reported as the disconnect it is (`onClosed`); any other failure is the agent's bug and surfaces.
             if (agent.initialized.capabilities?.auth?.status) {
-                void agent.request("auth/status", {}).then(status => {
-                    if (this.agent === agent && this.state.authStatus === null)
-                        this.patch({authStatus: status as acp.AuthStatusResponse});
-                });
+                void agent.request("auth/status", {}).then(
+                    status => {
+                        if (this.agent === agent && this.state.authStatus === null)
+                            this.patch({authStatus: status as acp.AuthStatusResponse});
+                    },
+                    (error: unknown) => {
+                        if (!(error instanceof AgentGoneError)) throw error;
+                    },
+                );
             }
         } catch (error) {
             this.agent = null;

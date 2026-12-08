@@ -104,6 +104,31 @@ test("the login the agent reports is asked for on connect, follows its pushes an
     expect(client.state.authStatus).toBeNull();
 });
 
+test("a push that arrives before the answer stays, and an agent that goes away before answering is only a disconnect", async () => {
+    let answer = () => {};
+    const {client, fake} = await make(agent => {
+        agent.authStatus.current = {state: "unknown"};
+        agent.authStatusGate.current = new Promise<void>(resolve => {
+            answer = resolve;
+        });
+    });
+    const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]} as const;
+    await fake.pushAuthStatus(signedIn);
+    await until(() => client.state.authStatus !== null);
+    fake.authStatus.current = {state: "unknown"};
+    answer();
+    // The agent answers in order, so the list is back only after the late `auth/status` answer.
+    await client.listSessions();
+    expect(client.state.authStatus).toEqual(signedIn);
+
+    const late = await make(agent => {
+        agent.authStatus.current = {state: "unauthenticated"};
+        agent.authStatusGate.current = new Promise<void>(() => {});
+    });
+    late.client.disconnect();
+    expect(late.client.state.authStatus).toBeNull();
+});
+
 test("an agent that reports no login is not asked for one", async () => {
     const {client} = await make();
     expect(client.state.agent?.capabilities?.auth?.status).toBeUndefined();
