@@ -76,15 +76,15 @@
         "vitest": "^5.1.2"
     },
     "dependencies": {
-        "@agentclientprotocol/sdk": "^2.13.0",
+        "@agentclientprotocol/sdk": "^2.13.2",
         "@openai/codex": "^0.174.0",
-        "cross-spawn": "^7.0.6",
+        "cross-spawn": "^7.1.2",
         "diff": "^9.0.0",
-        "effect": "^4.1.5",
+        "effect": "^4.2.1",
         "open": "^11.0.4",
         "proper-lockfile": "^4.1.2",
-        "vscode-jsonrpc": "^10.0.1",
-        "ws": "^8.23.0",
+        "vscode-jsonrpc": "^10.0.2",
+        "ws": "^8.23.1",
         "ws-transport": "npm:ws@8.23.0",
         "zod": "^4.6.7"
     },
