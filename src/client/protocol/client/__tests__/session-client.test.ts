@@ -1,3 +1,4 @@
+import type * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import {afterEach, expect, spyOn, test} from "bun:test";
 
 import {type ClientOptions, SessionClient} from "../session-client";
@@ -88,14 +89,14 @@ test("a Runtime that already runs the agent is attached, not restarted, and pend
 });
 
 test("the login the agent reports is asked for on connect and follows its pushes; once the agent is gone it is unknown", async () => {
-    const signedOut = {state: "unauthenticated"} as const;
+    const signedOut: acp.AuthStatusResponse = {state: "unauthenticated"};
     const {client, fake} = await make(agent => {
         agent.authStatus.current = signedOut;
     });
     await until(() => client.state.authStatus !== null);
     expect(client.state.authStatus).toEqual(signedOut);
 
-    const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]} as const;
+    const signedIn: acp.AuthStatusResponse = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]};
     await fake.pushAuthStatus(signedIn);
     await until(() => client.state.authStatus?.state === "authenticated");
     expect(client.state.authStatus).toEqual(signedIn);
@@ -112,7 +113,7 @@ test("a push supersedes a query still on its way, and an agent that goes away be
             answer = resolve;
         });
     });
-    const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]} as const;
+    const signedIn: acp.AuthStatusResponse = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]};
     await fake.pushAuthStatus(signedIn);
     await until(() => client.state.authStatus !== null);
     fake.authStatus.current = {state: "unauthenticated"};
