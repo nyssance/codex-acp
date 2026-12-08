@@ -110,6 +110,15 @@ export function createFakeAgent(): FakeAgent {
         if (authStatus.current === null) throw acp.RequestError.methodNotFound("auth/status");
         return authStatus.current;
     });
+    // Neither answer pushes the change: the client learns it by asking.
+    app.onRequest("auth/login", () => {
+        if (authStatus.current !== null) authStatus.current = {state: "authenticated", accounts: [{label: "ChatGPT", active: true}]};
+        return {};
+    });
+    app.onRequest("auth/logout", () => {
+        if (authStatus.current !== null) authStatus.current = {state: "unauthenticated"};
+        return {};
+    });
     app.onRequest("session/new", async ({params}) => {
         await newSessionDelay.current?.(params.cwd);
         created.push(params);

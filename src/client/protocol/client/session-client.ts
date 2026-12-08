@@ -123,7 +123,10 @@ export type ClientState = {
     connection: ConnectionState;
     connectionError: string | null;
     agent: acp.InitializeResponse | null;
-    /** The login the agent reports (`auth/status`); `null` until it has, and for an agent that never does. */
+    /**
+     * The login the agent reports (`auth/status`): `null` until it has, and for an agent that never does;
+     * `unknown` once such an agent is gone or cannot answer.
+     */
     authStatus: acp.AuthStatusResponse | null;
     sessions: Record<string, Session>;
     sessionList: SessionSummary[];
@@ -247,6 +250,7 @@ export class SessionClient<State extends ClientState = ClientState> {
     protected readonly sessions: SessionStore;
     /** Agent requests the Runtime handed over when attaching, until the connection is listened to. */
     private handover: AgentRequest[] = [];
+    private authStatusGeneration = 0;
     /** Agent requests awaiting user input (permissions, questionnaires), including answers, cancellation on Stop, and agent withdrawals. */
     // The ledger is released when the agent goes away, so a reply always has an agent to go to.
     protected readonly requests = new AgentRequests((id, result, error) => {
@@ -343,7 +347,7 @@ export class SessionClient<State extends ClientState = ClientState> {
     }
 
     private async doConnect(): Promise<void> {
-        this.patch({connection: "connecting", connectionError: null});
+        this.patch({connection: "connecting", connectionError: null, authStatus: null});
         try {
             const agent = await withTimeout(
                 this.hold(),
@@ -363,7 +367,7 @@ export class SessionClient<State extends ClientState = ClientState> {
                         break;
                     }
                     case "auth/status_update":
-                        this.patch({authStatus: params as acp.AuthStatusUpdateNotification});
+                        this.publishAuthStatus(params as acp.AuthStatusUpdateNotification);
                         break;
                     case "_alwith/replay_started": {
                         const {sessionId, replayId} = params as {
@@ -408,20 +412,7 @@ export class SessionClient<State extends ClientState = ClientState> {
                 connectionError: null,
                 agent: agent.initialized,
             });
-            // An agent pushes its login only when it changes, so one that was already running is asked. A push
-            // that arrived first is the newer of the two and stays. An agent that goes away before it answers
-            // is reported as the disconnect it is (`onClosed`); any other failure is the agent's bug and surfaces.
-            if (agent.initialized.capabilities?.auth?.status) {
-                void agent.request("auth/status", {}).then(
-                    status => {
-                        if (this.agent === agent && this.state.authStatus === null)
-                            this.patch({authStatus: status as acp.AuthStatusResponse});
-                    },
-                    (error: unknown) => {
-                        if (!(error instanceof AgentGoneError)) throw error;
-                    },
-                );
-            }
+            this.refreshAuthStatus();
         } catch (error) {
             this.agent = null;
             this.patch({
@@ -499,6 +490,9 @@ export class SessionClient<State extends ClientState = ClientState> {
         this.onDisconnected();
         // The process is gone (or we let go of it): nothing pending can be answered any more.
         this.requests.release();
+        // Its login is no longer known, and an answer still on its way is not about this state.
+        const reportsAuthStatus = Boolean(this.state.agent?.capabilities?.auth?.status);
+        this.authStatusGeneration += 1;
         const sessions: Record<string, Session> = {};
         for (const session of this.sessions.sessions.values()) {
             const detached = markDisconnected(session);
@@ -508,7 +502,7 @@ export class SessionClient<State extends ClientState = ClientState> {
         this.patch({
             connection: "disconnected",
             connectionError: this.disconnectedMessage(),
-            authStatus: null,
+            ...(reportsAuthStatus && {authStatus: {state: "unknown"} as const}),
             sessionListLoading: false,
             sessions,
             actions: [],
@@ -1308,10 +1302,36 @@ export class SessionClient<State extends ClientState = ClientState> {
             methodId,
             ...(Object.keys(extra).length ? {_meta: extra} : {}),
         });
+        this.refreshAuthStatus();
     }
 
     async logout(): Promise<void> {
         await this.live().request("auth/logout", {});
+        this.refreshAuthStatus();
+    }
+
+    /**
+     * Asks an agent that reports its login for the current one. The agent pushes changes, so this is for the
+     * moments a push cannot cover: an agent that was already running when we connected, and right after a
+     * login or logout. A push that arrives first is the newer observation and stays. A query that fails is
+     * not a failed login or a connection error: the login is then unknown.
+     */
+    refreshAuthStatus(): void {
+        const agent = this.agent;
+        if (agent === null || !agent.initialized.capabilities?.auth?.status) return;
+        const generation = this.authStatusGeneration;
+        void agent.request("auth/status", {}).then(
+            status => status as acp.AuthStatusResponse,
+            (): acp.AuthStatusResponse => ({state: "unknown"}),
+        ).then(status => {
+            if (this.agent === agent && this.authStatusGeneration === generation) this.publishAuthStatus(status);
+        });
+    }
+
+    private publishAuthStatus(status: acp.AuthStatusResponse): void {
+        // Even an identical push is a newer observation than a query still on its way.
+        this.authStatusGeneration += 1;
+        this.patch({authStatus: status});
     }
 
     // ── Extension points (engine adapters and applications override these) ──

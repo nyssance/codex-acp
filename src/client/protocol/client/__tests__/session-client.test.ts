@@ -87,7 +87,7 @@ test("a Runtime that already runs the agent is attached, not restarted, and pend
     });
 });
 
-test("the login the agent reports is asked for on connect, follows its pushes and is dropped with the agent", async () => {
+test("the login the agent reports is asked for on connect and follows its pushes; once the agent is gone it is unknown", async () => {
     const signedOut = {state: "unauthenticated"} as const;
     const {client, fake} = await make(agent => {
         agent.authStatus.current = signedOut;
@@ -101,10 +101,10 @@ test("the login the agent reports is asked for on connect, follows its pushes an
     expect(client.state.authStatus).toEqual(signedIn);
 
     client.disconnect();
-    expect(client.state.authStatus).toBeNull();
+    expect(client.state.authStatus).toEqual({state: "unknown"});
 });
 
-test("a push that arrives before the answer stays, and an agent that goes away before answering is only a disconnect", async () => {
+test("a push supersedes a query still on its way, and an agent that goes away before answering is only a disconnect", async () => {
     let answer = () => {};
     const {client, fake} = await make(agent => {
         agent.authStatus.current = {state: "unknown"};
@@ -115,7 +115,7 @@ test("a push that arrives before the answer stays, and an agent that goes away b
     const signedIn = {state: "authenticated", accounts: [{label: "ChatGPT Plus", active: true}]} as const;
     await fake.pushAuthStatus(signedIn);
     await until(() => client.state.authStatus !== null);
-    fake.authStatus.current = {state: "unknown"};
+    fake.authStatus.current = {state: "unauthenticated"};
     answer();
     // The agent answers in order, so the list is back only after the late `auth/status` answer.
     await client.listSessions();
@@ -126,7 +126,30 @@ test("a push that arrives before the answer stays, and an agent that goes away b
         agent.authStatusGate.current = new Promise<void>(() => {});
     });
     late.client.disconnect();
-    expect(late.client.state.authStatus).toBeNull();
+    expect(late.client.state.authStatus).toEqual({state: "unknown"});
+});
+
+test("a query the agent cannot answer leaves the login unknown, not the connection failed", async () => {
+    const refused = Promise.reject(new Error("account read failed"));
+    refused.catch(() => {});
+    const {client} = await make(agent => {
+        agent.authStatus.current = {state: "unauthenticated"};
+        agent.authStatusGate.current = refused;
+    });
+    await until(() => client.state.authStatus !== null);
+    expect(client.state.authStatus).toEqual({state: "unknown"});
+    expect(client.state.connection).toBe("ready");
+});
+
+test("the login is asked for again after a login and after a logout", async () => {
+    const {client} = await make(agent => {
+        agent.authStatus.current = {state: "unauthenticated"};
+    });
+    await until(() => client.state.authStatus?.state === "unauthenticated");
+    await client.login("chat-gpt");
+    await until(() => client.state.authStatus?.state === "authenticated");
+    await client.logout();
+    await until(() => client.state.authStatus?.state === "unauthenticated");
 });
 
 test("an agent that reports no login is not asked for one", async () => {
