@@ -114,15 +114,23 @@ describe("CodexHomeWatcher", () => {
         }, {timeout: 5_000, interval: 100});
     }, 10_000);
 
-    it("reports a rollout that another process moved into archived_sessions before the watch of it started", async () => {
+    it("reports a rollout that another process moved into archived_sessions before the watch of it started", () => {
+        const realWatch = fs.watch.bind(fs) as unknown as (target: fs.PathLike, options: fs.WatchOptions, listener: (event: "rename" | "change", filename: string | null) => void) => fs.FSWatcher;
+        const homeEvents: Array<(event: "rename" | "change", filename: string | null) => void> = [];
+        vi.spyOn(fs, "watch").mockImplementation(((target: fs.PathLike, options: fs.WatchOptions, listener: (event: "rename" | "change", filename: string | null) => void) => {
+            if (target === home) homeEvents.push(listener);
+            return realWatch(target, options, target === home ? () => {} : listener);
+        }) as unknown as typeof fs.watch);
         const {archiveMoved} = createWatcher(home);
         const threadId = "01a0637c-5b99-7242-9064-04545d605fdd";
         // Codex creates the directory and moves the first rollout in one go: the event of the directory comes later.
         fs.mkdirSync(path.join(home, ARCHIVED_SESSIONS_DIR));
         fs.writeFileSync(path.join(home, ARCHIVED_SESSIONS_DIR, `rollout-2026-10-08T13-21-48-${threadId}.jsonl`), "{}\n");
 
-        await vi.waitFor(() => expect(archiveMoved).toHaveBeenCalledWith(threadId), {timeout: 5_000, interval: 50});
-        expect(archiveMoved.mock.calls.every(([id]) => id === threadId)).toBe(true);
+        // Deliver the directory event after the move without relying on macOS event coalescing.
+        expect(homeEvents).toHaveLength(1);
+        homeEvents[0]!("rename", ARCHIVED_SESSIONS_DIR);
+        expect(archiveMoved).toHaveBeenCalledExactlyOnceWith(threadId);
     }, 10_000);
 
     it("reports a rollout moved into archived_sessions when the 30 s check starts the watch", async () => {
