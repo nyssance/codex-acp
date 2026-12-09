@@ -120,7 +120,10 @@ describe.each([1, 2] as const)('async Codex questions over ACP v%i', (protocolVe
         await client.waitForNotifications();
 
         await vi.waitFor(() => expect(elicitationRequests(client)).toHaveLength(2));
-        expect(elicitationRequests(client)[1]).toEqual(elicitationRequests(client)[0]);
+        expect(elicitationRequests(client)[1]).toEqual({
+            ...elicitationRequests(client)[0],
+            _meta: {codex: {delivery: "async", messageId: "question-after-resume"}},
+        });
         client.emit(turnCompleted());
         await client.waitForNotifications();
     });

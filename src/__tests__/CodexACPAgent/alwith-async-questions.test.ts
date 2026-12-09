@@ -121,3 +121,32 @@ it("reads question messages and their answers from history", async () => {
         }),
     );
 });
+
+it("reports answers only when the native user message completes, using the replay identity", async () => {
+    const client = await connectSession();
+    clients.push(client);
+    const replies = [{
+        questionItemId: JSON.stringify(["request_user_input_async", question.id, 0]),
+        question: "Which environment?",
+        answer: "Remote",
+    }];
+    const reply = userMessageItem(
+        "reply",
+        `<send_user_message_question_reply>\n${JSON.stringify(replies)}\n</send_user_message_question_reply>`,
+    );
+    const start = client.transcript.length;
+    client.emit(turnStarted());
+    client.emit(itemStarted(reply));
+    client.emit(itemCompleted(reply));
+    await vi.waitFor(() => expect(
+        client.transcript.slice(start).flatMap(entry => "sessionUpdate" in entry ? [entry.sessionUpdate] : []),
+    ).toContainEqual(expect.objectContaining({
+        toolCallId: "async-question-reply:item-user",
+        status: "completed",
+        rawOutput: replies,
+    })));
+    expect(client.transcript.slice(start).filter(entry => "sessionUpdate" in entry &&
+        "toolCallId" in entry.sessionUpdate && entry.sessionUpdate.toolCallId === "async-question-reply:item-user",
+    )).toHaveLength(1);
+    client.emit(turnCompleted());
+});

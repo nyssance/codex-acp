@@ -11,6 +11,7 @@ import type {
 import {type Error as AcpError, type PlanEntry, RequestError} from "@agentclientprotocol/sdk/unstable";
 import {ACPSessionConnection, type AcpClientConnection, type UpdateSessionEvent} from "./ACPSessionConnection";
 import {normalizeSessionTitle} from "./SessionTitle";
+import {asyncQuestionReplyHistory} from "./CodexAsyncQuestions";
 import type {
     AccountRateLimitsUpdatedNotification,
     AgentMessageDeltaNotification,
@@ -1156,10 +1157,13 @@ export class CodexEventHandler {
                     : this.renderer.render(CompactionReporter.completed(event.item));
             case "subAgentActivity":
                 return this.renderer.render(this.subagents.legacyActivityCompleted(event.item));
+            case "userMessage": {
+                const answer = this.session.protocolVersion === 2 ? asyncQuestionReplyHistory(event.item) : null;
+                return answer === null ? null : this.renderer.render(answer);
+            }
             //ignored types
             case "sleep":
             case "functionCallOutput":
-            case "userMessage":
             case "hookPrompt":
             case "enteredReviewMode":
             case "exitedReviewMode":

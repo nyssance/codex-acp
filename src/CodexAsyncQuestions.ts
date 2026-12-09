@@ -16,7 +16,7 @@
  * `codex-rs/tui/src/async_question_reply.rs`.
  */
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {type AcpClientConnection, AcpV2Connection} from "./ACPSessionConnection";
+import {ACPSessionConnection, type AcpClientConnection, AcpV2Connection} from "./ACPSessionConnection";
 import type {ServerNotification} from "./app-server";
 import type {ThreadItem, ToolRequestUserInputQuestion} from "./app-server/v2";
 import {buildUserInputSchema, userInputAnswers, userInputAnswerText} from "./CodexElicitationHandler";
@@ -83,7 +83,7 @@ export function isAsyncQuestionReplyPrompt(prompt: acp.ContentBlock[]): boolean 
     return prompt.length === 1 && prompt[0]?.type === "text" && parseAsyncQuestionReply(prompt[0].text) !== null;
 }
 
-/** Restores an answer as a completed interaction. Other user input keeps its original representation. */
+/** Reports a native answer as a completed interaction, live and during replay. */
 export function asyncQuestionReplyHistory(item: ThreadItem & {type: "userMessage"}): ToolFacts | null {
     if (item.content.length !== 1) return null;
     const input = item.content[0]!;
@@ -154,7 +154,20 @@ export class AsyncQuestionClient {
     }
 
     /** Tells the user that an answer was not sent, if the client supports notices. */
-    async reportDroppedAnswer(): Promise<void> {
+    async reportDroppedAnswer(messageId: string): Promise<void> {
+        const v2 = AcpV2Connection.of(this.connection);
+        if (v2 !== null) {
+            const session = new ACPSessionConnection(this.connection, this.sessionId);
+            await session.update({
+                sessionUpdate: "tool_call",
+                toolCallId: `async-question-reply:failed:${messageId}`,
+                name: TOOL_NAME,
+                title: "Answer not sent",
+                kind: "other",
+                status: "failed",
+                rawInput: {questionMessageId: messageId},
+            });
+        }
         if (!clientSupportsNotices(this.clientCapabilities)) return;
         await this.connection.notify(acp.methods.client.session.update, {
             sessionId: this.sessionId,
@@ -210,7 +223,7 @@ export class AsyncQuestionElicitations {
             message: "Codex keeps working while you answer. Your answer continues the conversation.",
             // Questions are answered independently, as in Codex.
             requestedSchema: buildUserInputSchema(questions, this.clientCapabilities, false),
-            _meta: {codex: {delivery: "async"}},
+            _meta: {codex: {delivery: "async", messageId: message.id}},
         };
         void this.client.createElicitation(request, pending.signal).then(
             response => this.answer(message, questions, response)
@@ -237,14 +250,14 @@ export class AsyncQuestionElicitations {
         });
         if (replies.length === 0) return;
         if (!this.requests.has(message.id)) {
-            if (response.action === "accept") await this.client.reportDroppedAnswer();
+            if (response.action === "accept") await this.client.reportDroppedAnswer(message.id);
             return;
         }
         try {
             await this.client.sendReply(formatAsyncQuestionReply(replies), response.action === "accept");
         } catch (error) {
             logger.log("Async question answer was not delivered", {sessionId: this.sessionId, error});
-            await this.client.reportDroppedAnswer();
+            if (response.action === "accept") await this.client.reportDroppedAnswer(message.id);
         }
     }
 }
