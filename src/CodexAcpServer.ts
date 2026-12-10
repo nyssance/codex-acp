@@ -175,13 +175,18 @@ import {SubagentActivityReporter} from "./tool-calls/reporters/SubagentActivityR
 import {WebSearchReporter} from "./tool-calls/reporters/WebSearchReporter";
 import {
     clientSupportsBooleanConfigOptions,
+    changeSpeedTier,
     createFastModeConfigOption,
+    createUltrafastModeConfigOption,
     FAST_MODE_CONFIG_ID,
     FAST_MODE_OFF,
     FAST_MODE_ON,
-    modelSupportsFast,
-    resolveFastServiceTier,
-    serviceTierEnablesFast,
+    modelSpeedTiers,
+    type ModelSpeedTiers,
+    resolveServiceTier,
+    type SpeedTier,
+    speedTierFromServiceTier,
+    ULTRAFAST_MODE_CONFIG_ID,
 } from "./FastModeConfig";
 import packageJson from "../package.json";
 import {SteerLanding} from "./SteerLanding";
@@ -318,8 +323,8 @@ interface SessionOptionState {
     agentMode: AgentMode,
     availableAgentModes: AgentMode[],
     collaborationMode: ModeKind,
-    fastModeEnabled: boolean;
-    currentModelSupportsFast: boolean;
+    speedTier: SpeedTier | null;
+    currentModelSpeedTiers: ModelSpeedTiers;
     clientCapabilities: ClientCapabilities;
 }
 
@@ -2993,7 +2998,7 @@ export class CodexAcpServer {
     private liveSessionOptions(previous: SessionState | undefined) {
         return previous && (this.recovery === null || this.recovery.sessionIsLive(previous)) ? {
             collaborationMode: previous.collaborationMode,
-            currentServiceTier: previous.fastModeEnabled ? "fast" : null,
+            currentServiceTier: previous.speedTier,
             activePermissionProfileId: previous.agentMode.permissionProfileId,
         } : undefined;
     }
@@ -4081,7 +4086,10 @@ export class CodexAcpServer {
     private changeLocalConfigOption(state: SessionOptionState, params: acp.InitialSessionConfigOption, preferredEffort?: string): void {
         switch (params.configId) {
             case FAST_MODE_CONFIG_ID:
-                this.applyFastModeChange(state, params);
+                this.applySpeedChange(state, "fast", params);
+                break;
+            case ULTRAFAST_MODE_CONFIG_ID:
+                this.applySpeedChange(state, "ultrafast", params);
                 break;
             case MODE_CONFIG_ID:
                 this.applyModeChange(state, this.stringConfigValue(params));
@@ -4111,16 +4119,13 @@ export class CodexAcpServer {
         }
     }
 
-    private applyFastModeChange(sessionState: SessionOptionState, params: acp.InitialSessionConfigOption): void {
+    private applySpeedChange(sessionState: SessionOptionState, tier: SpeedTier, params: acp.InitialSessionConfigOption): void {
         const value = params.value;
-        if (typeof value === "boolean") {
-            sessionState.fastModeEnabled = value;
-            return;
-        }
-        if (value !== FAST_MODE_ON && value !== FAST_MODE_OFF) {
+        if (typeof value !== "boolean" && value !== FAST_MODE_ON && value !== FAST_MODE_OFF) {
             throw RequestError.invalidParams();
         }
-        sessionState.fastModeEnabled = value === FAST_MODE_ON;
+        const enabled = value === true || value === FAST_MODE_ON;
+        sessionState.speedTier = changeSpeedTier(sessionState.speedTier, tier, enabled);
     }
 
     private stringConfigValue(params: acp.InitialSessionConfigOption): string {
@@ -4207,7 +4212,7 @@ export class CodexAcpServer {
             const currentModel = this.findCurrentModel(resumed.models, sessionState.currentModelId);
             sessionState.supportedReasoningEfforts = currentModel?.supportedReasoningEfforts ?? [];
             sessionState.supportedInputModalities = currentModel?.inputModalities ?? ["text", "image"];
-            sessionState.currentModelSupportsFast = modelSupportsFast(currentModel);
+            sessionState.currentModelSpeedTiers = modelSpeedTiers(currentModel);
         });
     }
 
@@ -4215,7 +4220,7 @@ export class CodexAcpServer {
         sessionState.currentModelId = ModelId.fromComponents(model, effort).toString();
         sessionState.supportedReasoningEfforts = model.supportedReasoningEfforts;
         sessionState.supportedInputModalities = model.inputModalities;
-        sessionState.currentModelSupportsFast = modelSupportsFast(model);
+        sessionState.currentModelSpeedTiers = modelSpeedTiers(model);
     }
 
     async unstable_setSessionModel(params: LegacySetSessionModelRequest): Promise<LegacySetSessionModelResponse> {
@@ -4637,8 +4642,8 @@ export class CodexAcpServer {
             agentMode: AgentMode.getInitialAgentMode(availableAgentModes, metadata.activePermissionProfileId),
             availableAgentModes,
             collaborationMode: metadata.collaborationMode,
-            fastModeEnabled: serviceTierEnablesFast(metadata.currentServiceTier),
-            currentModelSupportsFast: modelSupportsFast(model),
+            speedTier: speedTierFromServiceTier(metadata.currentServiceTier),
+            currentModelSpeedTiers: modelSpeedTiers(model),
             clientCapabilities: this.capabilities,
         };
         if (previous?.localConfigOverrides) {
@@ -4647,7 +4652,8 @@ export class CodexAcpServer {
             const selections: acp.InitialSessionConfigOption[] = [
                 {configId: MODEL_CONFIG_ID, value: model},
                 {configId: REASONING_EFFORT_CONFIG_ID, value: effort},
-                {configId: FAST_MODE_CONFIG_ID, type: "boolean", value: previous.fastModeEnabled},
+                {configId: FAST_MODE_CONFIG_ID, type: "boolean", value: previous.speedTier === "fast"},
+                {configId: ULTRAFAST_MODE_CONFIG_ID, type: "boolean", value: previous.speedTier === "ultrafast"},
                 {configId: MODE_CONFIG_ID, value: previous.agentMode.id},
             ];
             for (const entry of selections) {
@@ -4695,9 +4701,17 @@ export class CodexAcpServer {
                 ),
             );
         }
-        if (sessionState.currentModelSupportsFast) {
+        const speedTiers = sessionState.currentModelSpeedTiers;
+        if (speedTiers.fast) {
             configOptions.push(createFastModeConfigOption(
-                sessionState.fastModeEnabled,
+                sessionState.speedTier === "fast",
+                this.booleanConfigOptionsSupported,
+            ));
+        }
+        if (speedTiers.ultrafast) {
+            configOptions.push(createUltrafastModeConfigOption(
+                sessionState.speedTier === "ultrafast",
+                speedTiers.ultrafast,
                 this.booleanConfigOptionsSupported,
             ));
         }
@@ -6931,10 +6945,7 @@ export class CodexAcpServer {
                 throw RequestError.invalidRequest("The current model does not support image input");
             }
             const agentMode = sessionState.agentMode;
-            const serviceTier = resolveFastServiceTier(
-                sessionState.fastModeEnabled,
-                sessionState.currentModelSupportsFast,
-            );
+            const serviceTier = resolveServiceTier(sessionState.speedTier, sessionState.currentModelSpeedTiers);
             this.beginPromptTokenUsage(sessionState);
             ensurePendingTurnStart();
             // Snapshot right before dispatch (no await in between): if a turn is already
