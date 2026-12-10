@@ -37,25 +37,12 @@ export function startCodexConnection(
     appServerStartupArgs: string[] = ["app-server"],
     options: StartCodexConnectionOptions = {},
 ): CodexConnection {
-    const spawnEnv = env ?? process.env;
-    const startupArgs = [
+    const codex = spawnCodexProcess(codexPath, [
         ...appServerStartupArgs,
         // Provider changes must release every detached writer, including threads created before catalog setup.
         "-c",
         "thread_unload_delay_secs=0",
-    ];
-
-    let codex: ChildProcessWithoutNullStreams;
-    if (codexPath) {
-        // cross-spawn runs `.cmd` shims through cmd.exe with correct escaping for the TOML hook override.
-        codex =
-            process.platform === "win32"
-                ? (crossSpawn(codexPath, startupArgs, {env: spawnEnv}) as ChildProcessWithoutNullStreams)
-                : spawn(codexPath, startupArgs, {env: spawnEnv});
-    } else {
-        const bundledCodexPath = require.resolve("@openai/codex/bin/codex.js");
-        codex = spawn(process.execPath, [bundledCodexPath, ...startupArgs], {env: spawnEnv});
-    }
+    ], env ?? process.env);
 
     attachLogs(codex);
     // A write to a process that is dying fails with EPIPE. Without a listener that error would end the adapter.
@@ -84,6 +71,22 @@ export function startCodexConnection(
     }
 
     return {connection: connection, process: codex, drained};
+}
+
+/** Runs the Codex binary at `codexPath` with `args`, else the bundled `@openai/codex`. */
+export function spawnCodexProcess(
+    codexPath: string | undefined,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+): ChildProcessWithoutNullStreams {
+    if (codexPath) {
+        // cross-spawn runs `.cmd` shims through cmd.exe with correct escaping for the TOML hook override.
+        return process.platform === "win32"
+            ? crossSpawn(codexPath, args, {env}) as ChildProcessWithoutNullStreams
+            : spawn(codexPath, args, {env});
+    }
+    const bundledCodexPath = require.resolve("@openai/codex/bin/codex.js");
+    return spawn(process.execPath, [bundledCodexPath, ...args], {env});
 }
 
 /**

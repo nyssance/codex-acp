@@ -426,6 +426,6 @@ it("routes gateway model discovery through the native service", async () => {
     });
     const port = await listen(server);
     const opens = await bridge();
-    expect(await listGatewayModels(`https://example.test:${port}/v1`, {})).toEqual(new Set(["model-test"]));
+    expect((await listGatewayModels(`https://example.test:${port}/v1`, {}))?.ids).toEqual(new Set(["model-test"]));
     expect(opens).toHaveLength(1);
 });
