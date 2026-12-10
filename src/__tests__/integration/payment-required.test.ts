@@ -42,10 +42,11 @@ describeIntegration("integration: an exhausted balance reported as HTTP 402", ()
         });
         const failure = await sendPrompt(agent, sessionId, "hello").then(
             () => null,
-            (error: unknown) => error as {data?: {message?: string; codexErrorInfo?: unknown}},
+            (error: unknown) => error as {code?: number; message?: string},
         );
-        expect(failure?.data).toMatchObject({
-            codexErrorInfo: "usageLimitExceeded",
+        // The standard ACP quota error; with no account quota observed it carries no pool data.
+        expect(failure).toMatchObject({
+            code: -32003,
             message: expect.stringContaining("127.0.0.1 returned HTTP 402 Payment Required: Insufficient Balance"),
         });
         // The title of the session is generated on a thread of its own, whose request may arrive first.

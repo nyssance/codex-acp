@@ -33,6 +33,7 @@
       "status": {}
     },
     "providers": {},
+    "quota": {},
     "_meta": {
       "codex": {
         "sessionHistory": {

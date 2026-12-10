@@ -148,7 +148,7 @@ const MCP_COMMAND = {
  * The feature changes of the compatibility rule that change the messages of the scenarios:
  * the `/mcp` command has a new description and an input hint.
  * Session config options put permissions and collaboration modes after the model options.
- * Initialize also advertises text-only append system prompts, client-set titles, and session options.
+ * Initialize also advertises account quota, text-only append system prompts, client-set titles, and session options.
  * It no longer advertises `sessionCapabilities.subagents`, which the subagent RFD does not define for an Agent.
  * It advertises the `sessionRead` extension in its `_meta`.
  * Only a command that equals the baseline `/mcp` command changes.
@@ -165,7 +165,7 @@ export function withFeatureChanges(messages: RecordedMessage[]): RecordedMessage
                 // The interim `authStatus` capability and `_auth/status_update` gave way to the standard `auth.status`.
                 const {_meta: _interim, ...standard} = capabilities as Json;
                 return {...message, params: {...params, _meta: {...params["_meta"] as Json, sessionRead: {supported: true}}, agentCapabilities: {
-                    ...standard, auth: {...capabilities?.["auth"] as Json, status: {}},
+                    ...standard, quota: {}, auth: {...capabilities?.["auth"] as Json, status: {}},
                     sessionCapabilities: {...kept, systemPrompt: {}, title: {}, options: {}},
                 }}};
             }

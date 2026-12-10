@@ -8,6 +8,7 @@ import {CodexPlanStream} from "../CodexPlanStream";
 import {CodexSessionToolCalls} from "../CodexSessionToolCalls";
 import {CodexItemStreamState} from "../CodexItemStreamState";
 import {ClientCapabilities} from "../tool-calls/ClientCapabilities";
+import {isQuotaExceeded} from "../AccountQuota";
 import {readableServiceErrorMessage} from "../ServiceErrorMessage";
 import {toV2IdleState} from "../AcpV2Prompt";
 import {normalizeSessionTitle} from "../SessionTitle";
@@ -47,6 +48,7 @@ type Child = SubagentAssociation & {
     workRequests: Map<string, {controller: AbortController; count: number}>;
     closedRequestTurns: Set<string>;
     endedTurns: Set<string>;
+    terminalQuotaError?: {turnId: string; error: NonNullable<Turn["error"]>};
     live: boolean;
     detached: boolean;
     cancelAdvertised: boolean;
@@ -288,6 +290,10 @@ export class StandardSubagentEventRouter implements SubagentEventRouter {
                 await this.unknown(child);
                 return true;
             case "error":
+                if (!notification.params.willRetry && isQuotaExceeded(notification.params.error.codexErrorInfo)) {
+                    child.terminalQuotaError = {turnId: notification.params.turnId, error: notification.params.error};
+                }
+                return true;
             case "thread/unarchived":
             case "thread/goal/updated":
             case "thread/goal/cleared":
@@ -296,7 +302,9 @@ export class StandardSubagentEventRouter implements SubagentEventRouter {
                 return true;
             case "turn/completed": {
                 const turn = notification.params.turn;
-                const state = turnEndState(turn);
+                const quota = child.terminalQuotaError;
+                const state = turnEndState(turn, quota?.turnId === turn.id ? quota.error : null);
+                if (quota?.turnId === turn.id) delete child.terminalQuotaError;
                 if (state === undefined || child.endedTurns.has(turn.id)) return true;
                 this.endWorkRequests(child, turn.id);
                 child.endedTurns.add(turn.id);
@@ -1074,7 +1082,7 @@ export class StandardSubagentEventRouter implements SubagentEventRouter {
     }
 }
 
-function turnEndState(turn: Turn): StateUpdate | undefined {
+function turnEndState(turn: Turn, terminalQuotaError: Turn["error"] = null): StateUpdate | undefined {
     switch (turn.status) {
         case "inProgress":
             return undefined;
@@ -1082,10 +1090,12 @@ function turnEndState(turn: Turn): StateUpdate | undefined {
             return toV2IdleState({stopReason: "end_turn"});
         case "interrupted":
             return toV2IdleState({stopReason: "cancelled"});
-        case "failed":
+        case "failed": {
+            const error = turn.error ?? terminalQuotaError;
             return toV2IdleState({stopReason: "end_turn"}, {
-                code: -32603,
-                message: turn.error ? readableServiceErrorMessage(turn.error.message) : "Subagent work failed",
+                code: isQuotaExceeded(error?.codexErrorInfo) ? -32003 : -32603,
+                message: error ? readableServiceErrorMessage(error.message) : "Subagent work failed",
             });
+        }
     }
 }
