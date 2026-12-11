@@ -14,7 +14,7 @@ A change in an upstream-owned file that fits none of them is a defect: upstream-
 
 - Upstream base: 2.12.0 plus one commit (`db6a0d72`), and upstream's open pull request #802 (`730444ac`, the session and tool call of an MCP-over-ACP request) taken ahead of its merge. When it merges, the next merge of upstream resolves to the same content; if upstream changes it before merging, take upstream's version.
 - Taken ahead of the next full merge of upstream: `c3d7d7c4` (Codex 0.175.0, #860) and `38a82cee` (ACP SDK 2.14, #864) from upstream main, and upstream's open pull request #867 (`8d495920`, `d1cb2d44`, Codex 0.176.0). The next merge of upstream resolves to the same content; where upstream differs, take upstream's version.
-- Dependencies: ACP SDK 2.14, the same as upstream, and Codex 0.177.0, ahead of upstream (0.175.0 on main, 0.176.0 in #867). `src/app-server` is generated from Codex 0.177.0 with `bun run generate-types` (experimental API included) and not edited by hand.
+- Dependencies: ACP SDK 2.14, the same as upstream, and Codex 0.177.1, ahead of upstream (0.175.0 on main, 0.176.0 in #867). `src/app-server` is generated from Codex 0.177.1 with `bun run generate-types` (experimental API included) and not edited by hand.
 - Bun is the package manager; `bun.lock` is the lockfile. The package version, name and release workflow are the fork's own; upstream's release-please files are not kept.
 - Formatting matches upstream. No formatter runs on this repository (see `AGENTS.md`).
 - Upstream merges land on `main` through reviewed merges that keep upstream ancestry.

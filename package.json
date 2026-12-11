@@ -77,7 +77,7 @@
     },
     "dependencies": {
         "@agentclientprotocol/sdk": "^2.14.0",
-        "@openai/codex": "^0.177.0",
+        "@openai/codex": "^0.177.1",
         "cross-spawn": "^7.1.2",
         "diff": "^9.0.0",
         "effect": "^4.2.1",
