@@ -96,6 +96,7 @@ async function startPrompt(): Promise<{
     await codexAcpAgent.newSession({cwd: "/test/cwd", mcpServers: []});
 
     const inProgressTurn = {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

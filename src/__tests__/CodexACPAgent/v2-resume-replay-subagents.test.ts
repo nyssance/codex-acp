@@ -66,6 +66,7 @@ function createThread(id: string, overrides?: Partial<Thread>): Thread {
  */
 const rootTurns: Thread["turns"] = [
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: "root-turn-1",
         itemsView: "full",
@@ -100,6 +101,7 @@ const rootTurns: Thread["turns"] = [
 /** Child thread history: an agent reply plus a still-running background command. */
 const childTurns: Thread["turns"] = [
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: "child-turn-1",
         itemsView: "full",
@@ -314,6 +316,7 @@ describe('ACP v2 resume replay: native subagent history (nativeSubagentSessions 
 
     it('preserves one child identity across replayed follow-up turns', async () => {
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
+            clientTurnId: null,
             rootTurnId: null,
             id,
             itemsView: "full",

@@ -39,6 +39,8 @@
     "id": "history",
     "turns": [
       {
+        "metadata": null,
+        "clientTurnId": null,
         "rootTurnId": null,
         "id": "first",
         "items": [
@@ -73,6 +75,8 @@
         "durationMs": null
       },
       {
+        "metadata": null,
+        "clientTurnId": null,
         "rootTurnId": null,
         "id": "second",
         "items": [
@@ -107,6 +111,8 @@
         "durationMs": null
       },
       {
+        "metadata": null,
+        "clientTurnId": null,
         "rootTurnId": null,
         "id": "third",
         "items": [

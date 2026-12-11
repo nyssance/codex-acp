@@ -33,6 +33,7 @@ import {expectConformingV2SessionUpdates} from './v2-session-update-guard';
 async function startRunningPrompt(client: PromptSession) {
     client.setTurnStart(async () => ({
         turn: {
+            clientTurnId: null,
             rootTurnId: null,
             id: turnId,
             items: [],

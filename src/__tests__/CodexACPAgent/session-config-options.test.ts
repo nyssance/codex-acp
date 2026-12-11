@@ -459,6 +459,7 @@ describe("Session config options", () => {
         const appServer = fixture.getCodexAppServerClient();
         vi.spyOn(appServer, "listSkills").mockResolvedValue({data: []});
         const turn: Turn = {
+            clientTurnId: null,
             rootTurnId: null,
             id: "turn-id",
             items: [],

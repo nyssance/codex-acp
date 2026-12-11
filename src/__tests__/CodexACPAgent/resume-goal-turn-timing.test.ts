@@ -164,6 +164,7 @@ describe('baseline tracker installed before thread/resume, so an auto-started go
         const client = await connectSession(1);
         closeClient = () => client.connection.close();
         const replayedTurn: Thread["turns"][number] = {
+            clientTurnId: null,
             rootTurnId: null,
             id: "replayed-turn",
             itemsView: "full",

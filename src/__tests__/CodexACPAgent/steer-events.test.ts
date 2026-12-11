@@ -8,6 +8,7 @@ import {SESSION_STEERING_METHOD} from "../../AcpExtensions";
 
 function createTurn(id: string, status: "inProgress" | "completed" | "interrupted") {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [],

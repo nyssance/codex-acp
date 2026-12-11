@@ -218,6 +218,7 @@ function turnCompleted(status: "completed" | "failed" | "interrupted"): Extract<
 
 function turn(status: Turn["status"]): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

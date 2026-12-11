@@ -61,6 +61,7 @@ type TurnCompletion = {threadId: string; turn: Record<string, unknown>};
 
 function turn(id: string, status: string): Record<string, unknown> {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [],

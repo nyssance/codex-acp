@@ -310,6 +310,7 @@ function modelRerouted(threadId: string): ServerNotification {
 
 function createTurn(status: Turn["status"]): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

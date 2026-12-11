@@ -103,7 +103,7 @@ describeIntegration(
         try {
             const initialized = await request("initialize", version === 1 ? {
                 protocolVersion: 1, clientInfo: {name: "prompt-test", version: "1"},
-                clientCapabilities: {auth: {_meta: {gateway: true}}},
+                clientCapabilities: {auth: {_meta: {gateway: true}}, session: {cursors: {}}},
             } : {
                 protocolVersion: 2, info: {name: "prompt-test", version: "1"},
                 capabilities: {auth: {_meta: {gateway: true}}},
@@ -130,11 +130,27 @@ describeIntegration(
             await run(sessionId, "/compact");
             await expectInstructions(sessionId, "UPDATED_CLIENT_INSTRUCTIONS", "ORIGINAL_CLIENT_INSTRUCTIONS");
 
+            const sourceCursors = new Set(updates
+                .filter(entry => entry.sessionId === sessionId && entry.update.sessionUpdate === "cursor_update")
+                .map(entry => entry.update.cursorId));
+            const forkBoundary = updates.length;
             const fork = await request("session/fork", {
                 sessionId, cwd, mcpServers: [], systemPrompt: systemPrompt("FORK_CLIENT_INSTRUCTIONS"),
             });
+            // The fork replays the copied history on a v2 `session/fork` (docs/ALWITH-MIGRATION.md); upstream stays silent.
+            expect(updates.slice(forkBoundary).filter(entry => entry.sessionId === fork.sessionId)
+                .some(({update}) => ["user_message_chunk", "agent_message_chunk", "cursor_update"].includes(update.sessionUpdate))).toBe(version === 2);
             await run(fork.sessionId, "/compact");
             await expectInstructions(fork.sessionId, "FORK_CLIENT_INSTRUCTIONS", "UPDATED_CLIENT_INSTRUCTIONS");
+
+            const replayStart = updates.length;
+            await request(version === 1 ? "session/load" : "session/resume", {sessionId: fork.sessionId, cwd, mcpServers: [],
+                ...(version === 2 ? {replayFrom: {type: "start"}} : {})});
+            const copiedCursor = updates.slice(replayStart).find(entry => entry.sessionId === fork.sessionId
+                && entry.update.sessionUpdate === "cursor_update" && sourceCursors.has(entry.update.cursorId))?.update.cursorId;
+            expect(copiedCursor).toBeDefined();
+            const refork = await request("session/fork", {sessionId: fork.sessionId, cwd, mcpServers: [], cursorId: copiedCursor});
+            await request("session/close", {sessionId: refork.sessionId});
 
             await request(version === 1 ? "session/load" : "session/resume", {
                 sessionId, cwd, mcpServers: [], systemPrompt: systemPrompt("REPLAY_CLIENT_INSTRUCTIONS"),

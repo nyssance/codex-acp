@@ -28,6 +28,7 @@ const availableCommandsUpdate: acp.SessionUpdate = {
 
 function createTurn(status: Turn["status"]): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

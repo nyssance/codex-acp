@@ -431,7 +431,7 @@ for (const sessionUpdate of ["user_message", "agent_message", "agent_thought"]) 
     });
 }
 
-test("usage cost persists when omitted, replaces when present, and clears on null", () => {
+test("usage fields persist when omitted, are replaced when present, and clear on null", () => {
     let session = createSession("s", "/tmp");
     const usage = (cost: object) => ({
         sessionUpdate: "usage_update",
@@ -447,6 +447,12 @@ test("usage cost persists when omitted, replaces when present, and clears on nul
     session = apply(session, usage({cost: null}));
     session = apply(session, usage({}));
     expect(session.usage?.cost).toBeNull();
+    // `used` and `size` are patch fields as well.
+    session = apply(session, {sessionUpdate: "usage_update", cost: {amount: 3, currency: "USD"}});
+    expect(session.usage).toMatchObject({used: 10, size: 100, cost: {amount: 3, currency: "USD"}});
+    session = apply(session, {sessionUpdate: "usage_update", size: null});
+    session = apply(session, {sessionUpdate: "usage_update", used: 20});
+    expect(session.usage).toMatchObject({used: 20, size: null, cost: {amount: 3, currency: "USD"}});
 });
 
 test.each(["user_message", "user_message_chunk"] as const)("a late %s adopts an acknowledged command without moving it past newer messages", sessionUpdate => {

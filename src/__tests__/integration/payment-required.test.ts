@@ -48,6 +48,7 @@ describeIntegration("integration: an exhausted balance reported as HTTP 402", ()
             codexErrorInfo: "usageLimitExceeded",
             message: expect.stringContaining("127.0.0.1 returned HTTP 402 Payment Required: Insufficient Balance"),
         });
-        expect(mock.requests).toHaveLength(1);
+        // The title of the session is generated on a thread of its own, whose request may arrive first.
+        expect(mock.requests.filter(request => JSON.stringify(request).includes(sessionId))).toHaveLength(1);
     });
 });

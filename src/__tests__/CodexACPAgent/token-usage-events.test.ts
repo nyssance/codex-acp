@@ -675,6 +675,7 @@ describe('Token Usage Events', () => {
             params: {
                 threadId: childThreadId,
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: 'child-turn-id',
                     items: [],

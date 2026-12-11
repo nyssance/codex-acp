@@ -38,6 +38,8 @@ The request fails with `-32602` for:
 - a `cursorId` together with a `jetbrains.air.fork` [fork point](air-extensions.md#session-fork-point);
 - a session id that names a native subagent's child session.
 
-Without a `cursorId`, the fork behaves as before.
+To copy the session through a particular position, send the cursor that advertises `fork` there. To copy through the last completed turn, use its end cursor. If you have no cursor for the position, omit `cursorId` or send `null`. Codex then chooses the latest history it can copy. The response gives the new session ID and its settings.
+
+The new session is ready for prompts immediately. On v2 the copied history and its cursors are replayed before the response. On v1, call `session/load` to display them. An unknown source session returns `-32002`.
 
 Forks inherit the source thread's current goal snapshot, including its status, budget and accumulated usage, independently of the history cursor. Codex owns this snapshot; it is not reconstructed from messages at the fork point. A source without a goal produces a fork without one. Creating a fork does not start goal work. `/goal resume` (or `_session/goal` with `action: "resume"`) resumes the inherited goal; if Codex defers its automatic continuation, the adapter starts an explicit continuation turn when the thread is idle. A running turn is not duplicated. Goal changes in the fork do not modify the source thread.

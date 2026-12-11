@@ -121,7 +121,7 @@ function createRouter(
         }
         return getAgent(params);
     };
-    const forStoredSessionV2 = async <T>(
+    const forStoredSession = async <T>(
         params: {sessionId: string; cwd?: string | null; additionalDirectories?: string[] | null},
         operation: (agent: CodexAcpServer) => Promise<T>,
     ): Promise<T> => {
@@ -219,7 +219,7 @@ function createRouter(
         .onRequest(acp.methods.agent.session.options, ctx => getAgentForPaths(ctx.params).sessionOptions(ctx.params))
         .onRequest(acp.methods.agent.session.new, (ctx) => createdSetup(ctx.requestId, () => getAgentForPaths(ctx.params).newSession(ctx.params)))
         .onRequest(acp.methods.agent.session.load, (ctx) => setup(ctx.params, ctx.requestId, () => getAgentForPaths(ctx.params).loadSession(ctx.params), ctx.signal))
-        .onRequest(acp.methods.agent.session.fork, (ctx) => createdSetup(ctx.requestId, () => getAgentForPaths(ctx.params).forkSession(ctx.params)))
+        .onRequest(acp.methods.agent.session.fork, (ctx) => createdSetup(ctx.requestId, () => forStoredSession(ctx.params, agent => agent.forkSession(ctx.params))))
         .onRequest(acp.methods.agent.session.list, (ctx) => getAgentForPaths({cwd: ctx.params.cwd ?? null}).listSessions(ctx.params))
         .onRequest(acp.methods.agent.session.delete, (ctx) => getAgent(ctx.params).deleteSession(ctx.params))
         .onRequest(acp.methods.agent.session.resume, (ctx) => setup(ctx.params, ctx.requestId, () => getAgentForPaths(ctx.params).resumeSession(ctx.params), ctx.signal))
@@ -278,14 +278,14 @@ function createRouter(
         .onRequest(acpV2.methods.agent.session.list, (ctx) => getAgentForPaths({cwd: ctx.params.cwd ?? null}).listSessions(ctx.params))
         .onRequest(acpV2.methods.agent.session.delete, (ctx) => getAgent(ctx.params).deleteSession(ctx.params))
         .onRequest(acpV2.methods.agent.session.resume, withSupportedMcpServers(ctx =>
-            setup(ctx.params, ctx.requestId, () => forStoredSessionV2(ctx.params, agent => agent.runSessionOpen(ctx.signal, () => agent.resumeSessionV2(ctx.params, ctx.signal))), ctx.signal)))
+            setup(ctx.params, ctx.requestId, () => forStoredSession(ctx.params, agent => agent.runSessionOpen(ctx.signal, () => agent.resumeSessionV2(ctx.params, ctx.signal))), ctx.signal)))
         .onRequest(acpV2.methods.agent.session.fork, withSupportedMcpServers(ctx =>
-            createdSetup(ctx.requestId, () => forStoredSessionV2(ctx.params, agent => agent.runSessionOpen(ctx.signal, () => agent.forkSessionV2(ctx.params))))))
+            createdSetup(ctx.requestId, () => forStoredSession(ctx.params, agent => agent.runSessionOpen(ctx.signal, () => agent.forkSessionV2(ctx.params))))))
         .onRequest(acpV2.methods.agent.session.close, (ctx) => getAgent(ctx.params).closeSession(ctx.params))
         .onRequest(acpV2.methods.agent.terminal.cancel, (ctx) => getAgent().cancelTerminalV2(ctx.params))
         // No `session/set_mode`: v2 removed the modes API; modes are config options.
         .onRequest(acpV2.methods.agent.session.setConfigOption, (ctx) => getAgent(ctx.params).setSessionConfigOptionV2(ctx.params))
-        .onRequest(acpV2.methods.agent.session.setTitle, (ctx) => forStoredSessionV2(ctx.params, agent => agent.setSessionTitle(ctx.params)))
+        .onRequest(acpV2.methods.agent.session.setTitle, (ctx) => forStoredSession(ctx.params, agent => agent.setSessionTitle(ctx.params)))
         .onRequest(acpV2.methods.agent.session.archive, (ctx) => getAgent(ctx.params).setSessionArchived(ctx.params, true))
         .onRequest(acpV2.methods.agent.session.unarchive, (ctx) => getAgent(ctx.params).setSessionArchived(ctx.params, false))
         .onRequest(acpV2.methods.agent.auth.login, (ctx) => getAgent().authenticateV2(ctx.params, ctx.requestId, ctx.signal))

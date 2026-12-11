@@ -42,6 +42,7 @@ function deferred<T>(): {promise: Promise<T>; resolve: (value: T) => void} {
 async function startRunningPrompt(client: PromptSession) {
     client.setTurnStart(async () => ({
         turn: {
+            clientTurnId: null,
             rootTurnId: null,
             id: turnId,
             items: [],

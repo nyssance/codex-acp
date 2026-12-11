@@ -338,6 +338,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 params: {
                     threadId: "child-1",
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: "turn-child",
                         items: [],
@@ -355,6 +356,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 params: {
                     threadId: sessionId,
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: "turn-1",
                         items: [],
@@ -973,6 +975,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 threadId: sessionId,
                 turn: {
                     ...completedTurn,
+                    clientTurnId: null,
                     rootTurnId: null,
                     itemsView: "notLoaded",
                     startedAt: null,
@@ -1038,6 +1041,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 threadId: sessionId,
                 turn: {
                     ...completedTurn,
+                    clientTurnId: null,
                     rootTurnId: null,
                     itemsView: "notLoaded",
                     startedAt: null,
@@ -1170,6 +1174,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId: "pre-activity-child",
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "first-child-turn",
                     items: [],
@@ -1267,6 +1272,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 params: {
                     threadId: "child-a",
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: "turn-child-a",
                         items: [],
@@ -1293,6 +1299,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
     it("keeps child turn boundaries out of the root event handler", async () => {
         await initializeNativeSubagents();
         const turn = (id: string, status: "inProgress" | "completed") => ({
+            clientTurnId: null,
             rootTurnId: null,
             id,
             items: [],
@@ -1446,6 +1453,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
                 params: {
                     threadId: "resumable-child",
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: `child-turn-${status}`,
                         items: [],
@@ -1531,6 +1539,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId: "followup-child",
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id,
                     items: [],
@@ -1645,6 +1654,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId,
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: `turn-${threadId}`,
                     items: [],
@@ -1822,6 +1832,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId: "dropped-child",
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "child-turn",
                     items: [],
@@ -1891,6 +1902,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId: "atomic-child",
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "atomic-turn",
                     items: [],
@@ -1953,6 +1965,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {
                 threadId,
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: `${threadId}-turn`,
                     items: [],

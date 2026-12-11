@@ -19,6 +19,7 @@ const CHILD_THREAD_ID = "child-thread";
 
 function createTurn(id: string, status: Turn["status"]): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [],

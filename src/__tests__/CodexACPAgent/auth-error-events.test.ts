@@ -1125,6 +1125,7 @@ function createTurn(
     error: ErrorNotification["error"] | null = null,
 ) {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [],

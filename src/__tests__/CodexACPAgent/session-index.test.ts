@@ -277,6 +277,7 @@ describe("session/list", () => {
             params: {
                 threadId: "idle",
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "turn-1",
                     items: [],
@@ -297,6 +298,7 @@ describe("session/list", () => {
 
     it("answers state error for a loaded thread whose last turn failed, until a new turn starts", async () => {
         const turn = (status: string, error: unknown) => ({
+            clientTurnId: null,
             rootTurnId: null,
             id: "turn-1",
             items: [],
@@ -345,6 +347,7 @@ describe("session/list", () => {
     it("answers state reviewing in Codex review mode, under requires_action and over running and error", async () => {
         const item = (type: string) => ({type, id: `${type}-1`, review: "Review the diff"});
         const turn = (status: string) => ({
+            clientTurnId: null,
             rootTurnId: null,
             id: "turn-1",
             items: [],
@@ -892,6 +895,7 @@ describe("session/list", () => {
                 params: {
                     threadId: id,
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: "turn-1",
                         items: [],

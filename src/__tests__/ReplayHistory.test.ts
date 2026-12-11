@@ -4,6 +4,7 @@ import {replayEntriesOfTurn, withReplayTurnMetadata} from "../ReplayHistory";
 
 const turn = (id: string, overrides: Partial<Turn> = {}): Turn => ({
     id,
+    clientTurnId: null,
     rootTurnId: null,
     itemsView: "full",
     status: "completed",

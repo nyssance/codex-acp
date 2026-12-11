@@ -38,6 +38,7 @@ describe("CodexACPAgent - loadSession", () => {
             historyMode: "legacy",
             turns: [
                 {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "turn-1",
                     itemsView: "full",
@@ -98,6 +99,7 @@ describe("CodexACPAgent - loadSession", () => {
             historyMode: "legacy",
             turns: [
                 {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "turn-1",
                     itemsView: "full",
@@ -199,6 +201,7 @@ describe("CodexACPAgent - loadSession", () => {
             name: null,
             turns: [
                 {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: `turn-${id}`,
                     itemsView: "full",
@@ -288,6 +291,7 @@ describe("CodexACPAgent - loadSession", () => {
         const firstChildTurn = child.turns[0]!;
         child.turns.push({
             id: "turn-child-history-2",
+            clientTurnId: firstChildTurn.clientTurnId,
             rootTurnId: firstChildTurn.rootTurnId,
             itemsView: firstChildTurn.itemsView,
             status: firstChildTurn.status,
@@ -380,6 +384,7 @@ describe("CodexACPAgent - loadSession", () => {
         const model = createTestModel();
         appServer.listModels = vi.fn().mockResolvedValue({data: [model], nextCursor: null});
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
+            clientTurnId: null,
             rootTurnId: null,
             id,
             itemsView: "full",
@@ -540,6 +545,7 @@ describe("CodexACPAgent - loadSession", () => {
         appServer.listModels = vi.fn().mockResolvedValue({data: [model], nextCursor: null});
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
+            clientTurnId: null,
             rootTurnId: null,
             itemsView: "full",
             status: "completed",
@@ -744,6 +750,7 @@ describe("CodexACPAgent - loadSession", () => {
             name: "Saved title",
             turns: [
                 {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "turn-1",
                     itemsView: "full",

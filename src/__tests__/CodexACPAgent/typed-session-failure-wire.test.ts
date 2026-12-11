@@ -856,6 +856,7 @@ function hookCompleted(threadId: string, status: HookRunStatus, entries: HookOut
 
 function createTurn(status: "inProgress" | "completed") {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: "turn-id",
         items: [],

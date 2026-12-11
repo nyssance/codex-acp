@@ -76,8 +76,8 @@
         "vitest": "^5.1.2"
     },
     "dependencies": {
-        "@agentclientprotocol/sdk": "^2.13.2",
-        "@openai/codex": "^0.174.0",
+        "@agentclientprotocol/sdk": "^2.14.0",
+        "@openai/codex": "^0.177.0",
         "cross-spawn": "^7.1.2",
         "diff": "^9.0.0",
         "effect": "^4.2.1",

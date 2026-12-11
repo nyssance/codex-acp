@@ -63,6 +63,7 @@ export function createThread(): Thread {
 
 export function createTurn(status: TurnStatus, id = turnId): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [],

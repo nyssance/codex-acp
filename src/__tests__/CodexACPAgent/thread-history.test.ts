@@ -1,10 +1,12 @@
 import {testThreadPermissions} from "../native-thread-permissions";
 import {describe, expect, it, vi} from "vitest";
-import type {ThreadItem, ThreadItemEntry, ThreadItemsListParams, ThreadTurnsListParams, Turn} from "../../app-server/v2";
+import type {ThreadItem, ThreadItemEntry, ThreadItemsListParams, ThreadTurnsListParams, ThreadTurnsListTurn, Turn} from "../../app-server/v2";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
 
-function messageTurn(id: string): Turn {
+function messageTurn(id: string): ThreadTurnsListTurn {
     return {
+        metadata: null,
+        clientTurnId: null,
         rootTurnId: null,
         id,
         items: [{type: "userMessage", id: `${id}-input`, clientId: null, content: [{type: "text", text: `Question ${id}`, text_elements: []}]}, {type: "agentMessage", id: `${id}-message`, text: `Answer ${id}`, phase: "final_answer", moderation: null, memoryCitation: null, delivery: null, questions: null}],
@@ -22,7 +24,7 @@ function messageTurn(id: string): Turn {
  * cursor starts at the newest turn, and the cursor `turn:<id>` starts at that
  * turn. An ascending read starts at the oldest turn.
  */
-function turnStore(stored: Turn[], pageSize = 2) {
+function turnStore(stored: ThreadTurnsListTurn[], pageSize = 2) {
     return async ({cursor, limit, sortDirection}: ThreadTurnsListParams) => {
         if (sortDirection === "desc") {
             const index = cursor === null || cursor === undefined

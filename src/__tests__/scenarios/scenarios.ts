@@ -110,6 +110,7 @@ function turnCompleted(threadId = SESSION_ID, turnId = TURN_ID): Record<string, 
         params: {
             threadId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: turnId,
                 items: [],

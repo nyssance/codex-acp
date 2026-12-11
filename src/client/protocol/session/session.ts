@@ -866,12 +866,15 @@ function fold(session: Session, update: acp.SessionUpdate, options: ApplyOptions
         }
         case "usage_update": {
             const usage = update as acp.UsageUpdate;
-            // ACP: an omitted cost leaves the last reported one unchanged; null clears it.
+            const previous = session.usage;
+            // ACP v2: an omitted `used`, `size` or `cost` leaves the last reported one unchanged; null clears it.
             return {
                 ...session,
                 usage: {
                     ...usage,
-                    ...(usage.cost === undefined && session.usage?.cost !== undefined ? {cost: session.usage.cost} : {}),
+                    ...(usage.used === undefined && previous?.used !== undefined ? {used: previous.used} : {}),
+                    ...(usage.size === undefined && previous?.size !== undefined ? {size: previous.size} : {}),
+                    ...(usage.cost === undefined && previous?.cost !== undefined ? {cost: previous.cost} : {}),
                 },
             };
         }

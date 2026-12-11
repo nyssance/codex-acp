@@ -538,6 +538,6 @@ describe("the SDK connection", () => {
         await registration.dispose();
         runtime.emitRequest("a1", 6, "mcp/message", envelope("r2"));
         await flush();
-        expect(runtime.responded[1]).toMatchObject({id: 6, error: {code: -33001}});
+        expect(runtime.responded[1]).toMatchObject({id: 6, error: {code: -32002}});
     });
 });

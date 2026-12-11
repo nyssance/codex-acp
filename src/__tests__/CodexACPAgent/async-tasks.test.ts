@@ -660,6 +660,7 @@ function turnCompleted(threadId: string) {
         params: {
             threadId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "turn-id",
                 items: [],

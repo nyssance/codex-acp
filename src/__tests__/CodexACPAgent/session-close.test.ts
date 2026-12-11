@@ -562,6 +562,7 @@ async function createSession(options: {
 function createTurnStartResponse(turnId: string): TurnStartResponse {
     return {
         turn: {
+            clientTurnId: null,
             rootTurnId: null,
             id: turnId,
             items: [],
@@ -577,6 +578,7 @@ function createTurnStartResponse(turnId: string): TurnStartResponse {
 
 function createCompletedTurn(turnId: string): TurnStartResponse["turn"] {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

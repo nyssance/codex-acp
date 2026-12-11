@@ -1,5 +1,5 @@
 import {expect, test} from "vitest";
-import type {ThreadTurnsListParams, ThreadTurnsListResponse, Turn} from "../app-server/v2";
+import type {ThreadTurnsListParams, ThreadTurnsListResponse, ThreadTurnsListTurn} from "../app-server/v2";
 import {readSessionLineage} from "../alwith/sessionLineage";
 
 function history(threads: Record<string, string[]>) {
@@ -14,8 +14,10 @@ function history(threads: Record<string, string[]>) {
             const offset = Number(request.cursor ?? 0);
             return {
                 backwardsCursor: null,
-                data: turns.slice(offset, offset + 2).map((id): Turn => ({
+                data: turns.slice(offset, offset + 2).map((id): ThreadTurnsListTurn => ({
+                    metadata: null,
                     id,
+                    clientTurnId: null,
                     rootTurnId: null,
                     items: [],
                     itemsView: "summary",

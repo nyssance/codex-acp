@@ -75,6 +75,7 @@ function createThread(overrides?: Partial<Thread>): Thread {
  */
 const reviewReplayTurns: Thread["turns"] = [
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: T_ID,
         itemsView: "full",
@@ -94,6 +95,7 @@ const reviewReplayTurns: Thread["turns"] = [
         ],
     },
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: P_ID,
         itemsView: "full",
@@ -118,6 +120,7 @@ const reviewReplayTurns: Thread["turns"] = [
         ],
     },
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: T2_ID,
         itemsView: "full",
@@ -146,6 +149,7 @@ const reviewReplayTurns: Thread["turns"] = [
         ],
     },
     {
+        clientTurnId: null,
         rootTurnId: null,
         id: P2_ID,
         itemsView: "full",
@@ -632,6 +636,7 @@ describe('ACP v2 resume replay: native path primers and determinism', () => {
 describe('resume replay of Codex file citations', () => {
     const citationTurns: Thread["turns"] = [{
         id: T2_ID,
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: "full",
         status: "completed",
@@ -709,6 +714,7 @@ describe('resume replay of async question answers', () => {
     const reply = '<send_user_message_question_reply>\n[{"answer":"Staging\\n\\nbut only for now","question":"Which environment?","questionItemId":"[\\"request_user_input_async\\",\\"call-question\\",0]"}]\n</send_user_message_question_reply>';
     const answerTurns: Thread["turns"] = [{
         id: T2_ID,
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: "full",
         status: "completed",

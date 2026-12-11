@@ -248,6 +248,7 @@ describe("CodexEventHandler - plan events", () => {
                 params: {
                     threadId: sessionId,
                     turn: {
+                        clientTurnId: null,
                         rootTurnId: null,
                         id: "turn-1",
                         items: [],

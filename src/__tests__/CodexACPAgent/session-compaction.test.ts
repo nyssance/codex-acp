@@ -590,6 +590,7 @@ function nativeCompactionLifecycleDump(fixture: CodexMockTestFixture, childId?: 
 
 function createTurn(status: Turn["status"]): Turn {
     return {
+        clientTurnId: null,
         rootTurnId: null,
         id: turnId,
         items: [],

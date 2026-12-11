@@ -16,6 +16,7 @@ type TurnCompletion = {
         id: string;
         items: never[];
         itemsView: "notLoaded";
+        clientTurnId: string | null;
         rootTurnId: string | null;
         status: "completed" | "failed";
         error: null | {
@@ -35,6 +36,7 @@ type TurnStartResponse = {
         id: string;
         items: never[];
         itemsView: "notLoaded";
+        clientTurnId: string | null;
         rootTurnId: string | null;
         status: "inProgress";
         error: null;
@@ -87,6 +89,7 @@ describe("CodexACPAgent - plan review", () => {
         const turnStart = vi.spyOn(fixture.getCodexAppServerClient(), "turnStart")
             .mockResolvedValueOnce({
                 turn: {
+                    clientTurnId: null,
                     rootTurnId: null,
                     id: "plan-turn",
                     items: [],
@@ -103,6 +106,7 @@ describe("CodexACPAgent - plan review", () => {
                     options.implementationStart ??
                     Promise.resolve({
                         turn: {
+                            clientTurnId: null,
                             rootTurnId: null,
                             id: "implementation-turn",
                             items: [],
@@ -151,6 +155,7 @@ describe("CodexACPAgent - plan review", () => {
         const completion: TurnCompletion = {
             threadId: sessionId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "plan-turn",
                 items: [],
@@ -264,6 +269,7 @@ describe("CodexACPAgent - plan review", () => {
         implementationTurn.resolve({
             threadId: sessionId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "implementation-turn",
                 items: [],
@@ -412,6 +418,7 @@ describe("CodexACPAgent - plan review", () => {
         implementationTurn.resolve({
             threadId: sessionId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "implementation-turn",
                 items: [],
@@ -460,6 +467,7 @@ describe("CodexACPAgent - plan review", () => {
         const failedCompletion: TurnCompletion = {
             threadId: sessionId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "implementation-turn",
                 items: [],
@@ -522,6 +530,7 @@ describe("CodexACPAgent - plan review", () => {
 
         implementationStart.resolve({
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "implementation-turn",
                 items: [],
@@ -536,6 +545,7 @@ describe("CodexACPAgent - plan review", () => {
         implementationTurn.resolve({
             threadId: sessionId,
             turn: {
+                clientTurnId: null,
                 rootTurnId: null,
                 id: "implementation-turn",
                 items: [],
