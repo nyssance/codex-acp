@@ -651,7 +651,7 @@ describe("_session/read", () => {
         const {appServer, read} = await connectReader(version);
         const entries = [...sampleEntries];
         let thread = createThread();
-        const metadata = vi.spyOn(appServer, "threadRead").mockImplementation(async () => ({thread}));
+        const metadata = vi.spyOn(appServer, "threadRead").mockImplementation(async () => ({thread, readState: null}));
         const items = mockPagedItems(appServer, () => entries);
         const scans = () => items.mock.calls.filter(([params]) => params.sortDirection === "asc" && params.cursor === null).length;
         const first = await read({type: "start"});
@@ -667,7 +667,7 @@ describe("_session/read", () => {
         expect(agentTexts(delta.updates)).toEqual([[sessionId, "APPENDED MESSAGE"]]);
 
         // A metadata change during the read gives the confirmation replay. Its result is the same.
-        metadata.mockImplementationOnce(async () => ({thread})).mockImplementation(async () => ({thread: {...thread, updatedAt: 400}}));
+        metadata.mockImplementationOnce(async () => ({thread, readState: null})).mockImplementation(async () => ({thread: {...thread, updatedAt: 400}, readState: null}));
         items.mockClear();
         const confirmed = await read({type: "start"});
         expect(scans()).toBe(2);
@@ -701,12 +701,12 @@ describe("_session/read", () => {
             receiverThreadIds: [childId], prompt: "Check the workspace", model: null, reasoningEffort: null, agentsStates: {},
         }};
         const root = [...sampleEntries, start, agentMessage("anchor", "ROOT ANCHOR")];
-        const childTurn: Turn = {...latestTurn, id: "child-turn"};
+        const childTurn: ThreadTurnsListTurn = {...latestTurn, id: "child-turn"};
         const child = [{...agentMessage("child-a-1", "CHILD HISTORY"), turnId: childTurn.id}];
         let childName = "Worker";
         appServer.threadRead = vi.fn(async ({threadId}) => ({thread: threadId === childId
             ? createThread({id: childId, sessionId: childId, parentThreadId: sessionId, agentRole: "worker", name: childName})
-            : createThread()}));
+            : createThread(), readState: null}));
         appServer.threadTurnsList = vi.fn(async ({threadId}) => ({
             data: threadId === childId ? [childTurn] : [latestTurn], nextCursor: null, backwardsCursor: null,
         }));
@@ -755,7 +755,7 @@ describe("_session/read", () => {
         const child = [agentMessage("child-a-1", "CHILD HISTORY")];
         const metadata = vi.fn(async ({threadId}: {threadId: string}) => ({thread: threadId === childId
             ? createThread({id: childId, sessionId: childId, parentThreadId: sessionId, agentRole: "worker"})
-            : createThread()}));
+            : createThread(), readState: null}));
         appServer.threadRead = metadata as typeof appServer.threadRead;
         appServer.threadTurnsList = vi.fn().mockResolvedValue({data: [latestTurn], nextCursor: null, backwardsCursor: null});
         const items = mockPagedItems(appServer, threadId => threadId === childId ? child : root);
@@ -791,14 +791,14 @@ describe("_session/read", () => {
             receiverThreadIds: [childId], prompt: "Check the workspace", model: null, reasoningEffort: null, agentsStates: {},
         }};
         const root = [...sampleEntries, spawn, agentMessage("anchor", "ROOT ANCHOR")];
-        const childTurn: Turn = {...latestTurn, id: "child-turn"};
+        const childTurn: ThreadTurnsListTurn = {...latestTurn, id: "child-turn"};
         const child: ThreadItemEntry[] = [
             {...agentMessage("child-a-1", "OLDER CHILD TEXT"), turnId: childTurn.id, completedAtMs: null},
             {...agentMessage("child-a-2", "NEWEST CHILD TEXT"), turnId: childTurn.id},
         ];
         appServer.threadRead = vi.fn(async ({threadId}) => ({thread: threadId === childId
             ? createThread({id: childId, sessionId: childId, parentThreadId: sessionId, agentRole: "worker"})
-            : createThread()}));
+            : createThread(), readState: null}));
         appServer.threadTurnsList = vi.fn(async ({threadId}) => ({
             data: threadId === childId ? [childTurn] : [latestTurn], nextCursor: null, backwardsCursor: null,
         }));
@@ -907,10 +907,10 @@ describe("_session/read", () => {
             model: null, reasoningEffort: null,
         }});
         const root = [...sampleEntries];
-        const childTurn: Turn = {...latestTurn, id: "child-turn", status: "inProgress"};
+        const childTurn: ThreadTurnsListTurn = {...latestTurn, id: "child-turn", status: "inProgress"};
         appServer.threadRead = vi.fn(async ({threadId}) => ({thread: childIds.includes(threadId)
             ? createThread({id: threadId, sessionId: threadId, parentThreadId: sessionId, agentRole: "worker"})
-            : createThread()}));
+            : createThread(), readState: null}));
         appServer.threadTurnsList = vi.fn(async ({threadId}) => ({
             data: childIds.includes(threadId) ? [childTurn] : [latestTurn], nextCursor: null, backwardsCursor: null,
         }));
@@ -954,11 +954,11 @@ describe("_session/read", () => {
             receiverThreadIds: [childId], prompt: "Check the workspace", model: null, reasoningEffort: null, agentsStates: {},
         }};
         const root = [...sampleEntries, spawn, agentMessage("anchor", "ROOT ANCHOR")];
-        let childTurn: Turn = {...latestTurn, id: "child-turn-1", status: "completed"};
+        let childTurn: ThreadTurnsListTurn = {...latestTurn, id: "child-turn-1", status: "completed"};
         const child = [{...agentMessage("child-a-1", "CHILD HISTORY"), turnId: childTurn.id}];
         appServer.threadRead = vi.fn(async ({threadId}) => ({thread: threadId === childId
             ? createThread({id: childId, sessionId: childId, parentThreadId: sessionId, agentRole: "worker"})
-            : createThread()}));
+            : createThread(), readState: null}));
         appServer.threadTurnsList = vi.fn(async ({threadId}) => ({
             data: threadId === childId ? [childTurn] : [latestTurn], nextCursor: null, backwardsCursor: null,
         }));

@@ -830,7 +830,7 @@ export class CodexAppServerClient {
     async *threadReplayTurnPages(threadId: string, lastTurnCursor?: string | null): AsyncGenerator<Turn[]> {
         if (lastTurnCursor === null) return;
         const last = await withHistoryTimeout(
-            this.threadTurnsList({
+            () => this.threadTurnsList({
                 threadId,
                 cursor: lastTurnCursor ?? null,
                 limit: 1,
