@@ -60,9 +60,10 @@ describeIntegration("integration: session cursors in history pages", () => {
             await send("second");
             await send("third");
             const index = (await agent.request("_codex/session_history", {sessionId, mode: "browse", sortDirection: "desc"})) as HistoryPage;
-            const [, second, third] = index.turns.toReversed().map(turn => turn.turnId);
+            const [first, second, third] = index.turns.toReversed().map(turn => turn.turnId);
             const expected = [undefined, `before:${second}`, `before:${third}`];
-            expect(live).toEqual(expected.slice(1));
+            // Live, each prompt also ends with the cursor for the end of the session; history pages do not carry it.
+            expect(live).toEqual([`after:${first}`, `before:${second}`, `after:${second}`, `before:${third}`, `after:${third}`]);
             expect(await cursors("summary")).toEqual(expected);
             expect(await cursors("full")).toEqual(expected);
 
@@ -77,7 +78,7 @@ describeIntegration("integration: session cursors in history pages", () => {
             await cursors("summary");
             await send("fourth");
             const after = (await agent.request("_codex/session_history", {sessionId, mode: "browse", sortDirection: "desc", limit: 1})) as HistoryPage;
-            expect(live).toEqual([`before:${after.turns[0]!.turnId}`]);
+            expect(live).toEqual([`before:${after.turns[0]!.turnId}`, `after:${after.turns[0]!.turnId}`]);
         } finally {
             await incoming.writable.close();
             await routed.closed;
