@@ -5697,8 +5697,8 @@ export class CodexAcpServer {
                 return [renderer.render(SubagentActivityReporter.activity(item, "completed", "start"))];
             case "agentMessage": {
                 const text = renderAgentMessageText(item.text, cwd);
-                // A message that was only a heartbeat block has nothing to show.
-                if (text.length === 0) return [];
+                // A message that was only a heartbeat block has nothing to show; one that asks questions has them.
+                if (text.length === 0 && !(this.protocolVersion === 2 && item.questions != null)) return [];
                 const phaseMeta = createMessagePhaseMeta(item.phase, clientCapabilities.airClient);
                 const meta =
                     this.protocolVersion === 2

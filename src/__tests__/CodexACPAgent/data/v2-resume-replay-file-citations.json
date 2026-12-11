@@ -27,6 +27,15 @@
         "text": "Nothing new.\n\n",
         "type": "text"
       },
+      "_meta": {
+        "codex": {
+          "phase": null,
+          "delivery": null,
+          "questions": null,
+          "historyReplay": true,
+          "turnId": "01990000-0000-7000-8000-000000000003"
+        }
+      },
       "sessionUpdate": "agent_message_chunk"
     }
   }
