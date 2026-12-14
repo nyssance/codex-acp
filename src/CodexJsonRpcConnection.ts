@@ -3,7 +3,7 @@ import type {Message} from "vscode-jsonrpc/node";
 import type {MessageConnection} from "vscode-jsonrpc/node";
 import {spawn, type ChildProcessWithoutNullStreams} from "node:child_process";
 import {createRequire} from "node:module";
-import crossSpawn from "cross-spawn";
+import {spawn as crossSpawn} from "cross-spawn";
 
 import {createJSONRPCReader, createJSONRPCWriter} from "./StdUtils";
 import {logger} from "./Logger";

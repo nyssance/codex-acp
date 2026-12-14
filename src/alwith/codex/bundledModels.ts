@@ -1,5 +1,5 @@
 import {createRequire} from "node:module";
-import crossSpawn from "cross-spawn";
+import {spawnSync as crossSpawnSync} from "cross-spawn";
 import {isRecord} from "../../permissions/json";
 
 let cached: Record<string, unknown>[] | undefined;
@@ -15,7 +15,7 @@ export function bundledModels(): Record<string, unknown>[] {
         "models",
         "--bundled",
     ];
-    const result = crossSpawn.sync(command, args, {
+    const result = crossSpawnSync(command, args, {
         encoding: "utf8",
         timeout: 10_000,
     });
