@@ -59,6 +59,7 @@ export function toV2SessionUpdate(update: AcpSessionUpdate): acpV2.SessionUpdate
         // Same wire shape on v1 and v2.
         case "plan_update":
         case "plan_removed":
+        case "session_rewound":
         case "session_info_update":
         case "usage_update":
         case "notice":
