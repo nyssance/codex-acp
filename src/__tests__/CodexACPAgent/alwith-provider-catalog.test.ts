@@ -44,7 +44,7 @@ const provider = (id: string, model: string) => ({
             id,
             mode: "catalog",
             name: id,
-            config: {model_catalog_json: catalogFile(model)},
+            modelCatalog: catalogFile(model),
         },
         alwith: {models: [{id: model, label: model}]},
     },
@@ -79,8 +79,8 @@ describe("ALwith session-scoped provider catalog", () => {
         client.setCodexResponse("thread/read", async () => ({
             thread: {
                 ...original.thread,
-                modelProvider: "one",
-                model: "model-a",
+                modelProvider: "openai",
+                model: "gateway:one:model-a",
             },
         }));
         client.setCodexResponse("account/read", async () => ({
@@ -94,7 +94,7 @@ describe("ALwith session-scoped provider catalog", () => {
         });
         expect(resumes).toHaveBeenLastCalledWith(
             expect.objectContaining({
-                modelProvider: "one",
+                modelProvider: "openai",
                 model: "gateway:one:model-a",
             }),
         );
@@ -192,11 +192,12 @@ describe("ALwith session-scoped provider catalog", () => {
                 model: "gateway:one:model-a",
                 modelProvider: "openai",
                 config: expect.objectContaining({
-                    model_providers: {},
                     openai_base_url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/),
                 }),
             }),
         );
+        // The gateway's endpoint and credential are the proxy's, never the thread's.
+        expect((resumes.mock.calls[0]![0] as {config: Record<string, unknown>}).config).not.toHaveProperty("model_providers");
         expect(client.agent.getSessionState(sessionId).currentModelId).toBe("gateway:one:model-a[medium]");
         await client.request("session/set_config_option", {
             sessionId,
@@ -204,45 +205,9 @@ describe("ALwith session-scoped provider catalog", () => {
             type: "id",
             value: "gpt-5",
         });
-        expect(resumes).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                model: "native:gpt-5",
-                modelProvider: "openai",
-            }),
-        );
-    });
-    it("routes away from a persisted gateway even when its model is absent from the catalog", async () => {
-        const {client, resumes} = await connect();
-        await client.request("providers/set", provider("one", "model-a"));
-        const original = codexResponse("thread/resume") as {
-            thread: Record<string, unknown>;
-        };
-        client.setCodexResponse("thread/read", async () => ({
-            thread: {
-                ...original.thread,
-                modelProvider: "one",
-                model: "gpt-5",
-                status: {type: "idle"},
-            },
-        }));
-        await client.agent.loadSession({
-            sessionId,
-            cwd: "/workspace",
-            mcpServers: [],
-        });
-        resumes.mockClear();
-        await client.request("session/set_config_option", {
-            sessionId,
-            configId: "model",
-            type: "id",
-            value: "gpt-5",
-        });
-        expect(resumes).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({
-                model: "native:gpt-5",
-                modelProvider: "one",
-            }),
-        );
+        // The thread took the catalog with the first selection; from then on a selection is the model of the next turn.
+        expect(resumes).toHaveBeenCalledTimes(1);
+        expect(client.agent.getSessionState(sessionId).currentModelId).toBe("gpt-5[medium]");
     });
     it("rebuilds the connection when native resume ignores a provider switch", async () => {
         const {client, resumes} = await connect();
@@ -307,7 +272,7 @@ it.each([1, 2] as const)("keeps the native model identity when providers initial
     await client.promptRunFinished();
 });
 
-it("switches the logical gateway while retaining the Codex thread provider and session id", async () => {
+it("switches gateway by model alone, without reloading the thread", async () => {
     const {client, resumes} = await connect();
     await client.request("providers/set", provider("one", "model-a"));
     await client.request("providers/set", provider("two", "model-b"));
@@ -317,8 +282,8 @@ it("switches the logical gateway while retaining the Codex thread provider and s
     client.setCodexResponse("thread/read", async () => ({
         thread: {
             ...original.thread,
-            modelProvider: "one",
-            model: "model-a",
+            modelProvider: "openai",
+            model: "gateway:one:model-a",
             status: {type: "idle"},
         },
     }));
@@ -327,20 +292,31 @@ it("switches the logical gateway while retaining the Codex thread provider and s
         cwd: "/workspace",
         mcpServers: [],
     });
+    const loaded = resumes.mock.calls.length;
     await client.request("session/set_config_option", {
         sessionId,
         configId: "model",
         type: "id",
         value: "gateway:two:model-b",
     });
-    expect(resumes).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-            threadId: sessionId,
-            modelProvider: "one",
-            model: "gateway:two:model-b",
-        }),
-    );
+    expect(resumes).toHaveBeenCalledTimes(loaded);
     expect(client.agent.getSessionState(sessionId).currentModelId).toBe("gateway:two:model-b[medium]");
+    const prompt = client.sendPrompt([{type: "text", text: "Continue"}]);
+    await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(1));
+    expect(client.turnStartParams[0]?.["model"]).toBe("gateway:two:model-b");
+    const clientId = client.turnStartParams[0]?.["clientUserMessageId"];
+    const item = userMessageItem(typeof clientId === "string" ? clientId : null, "Continue");
+    client.emit(itemStarted(item));
+    client.emit(itemCompleted(item));
+    client.emit({
+        method: "turn/completed",
+        params: {
+            threadId: sessionId,
+            turn: createTurn("completed", turnId),
+        },
+    });
+    await prompt;
+    await client.promptRunFinished();
 });
 
 it.each([1, 2] as const)("restores and sends native catalog history after removing the last unused gateway (v%s)", async protocol => {
@@ -353,7 +329,7 @@ it.each([1, 2] as const)("restores and sends native catalog history after removi
         thread: {
             ...original.thread,
             model: "native:gpt-5",
-            modelProvider: "one",
+            modelProvider: "openai",
         },
     }));
     await client.agent.loadSession({
@@ -369,15 +345,10 @@ it.each([1, 2] as const)("restores and sends native catalog history after removi
     });
     expect(resumes).toHaveBeenLastCalledWith(
         expect.objectContaining({
-            modelProvider: "one",
+            modelProvider: "openai",
             model: "native:gpt-5",
             config: expect.objectContaining({
                 model_catalog_json: expect.any(String),
-                model_providers: expect.objectContaining({
-                    one: expect.objectContaining({
-                        requires_openai_auth: true,
-                    }),
-                }),
             }),
         }),
     );
@@ -399,43 +370,16 @@ it.each([1, 2] as const)("restores and sends native catalog history after removi
     await client.promptRunFinished();
 });
 
-it.each([1, 2] as const)("recovers catalog history in a fresh adapter without registered gateways (v%s)", async protocol => {
-    const {client, resumes} = await connect(protocol);
-    const original = codexResponse("thread/resume") as {
-        thread: Record<string, unknown>;
-    };
-    client.setCodexResponse("thread/read", async () => ({
-        thread: {
-            ...original.thread,
-            model: "native:gpt-5",
-            modelProvider: "one",
-        },
-    }));
-    resumes.mockImplementation(async raw => {
-        const params = raw as Record<string, unknown>;
-        if (params["modelProvider"] !== "one") {
-            throw new Error(
-                "This chat uses model provider “one”, which is no longer configured. Restore this provider configuration to continue.",
-            );
-        }
-        return {
-            ...(codexResponse("thread/resume") as object),
-            model: params["model"] ?? "gpt-5",
-            modelProvider: "one",
-        };
+it("does not continue a thread that Codex recorded on another provider", async () => {
+    const {client, resumes} = await connect();
+    await client.request("providers/set", provider("one", "model-a"));
+    const refusal = "This chat uses model provider “one”, which is no longer configured. Restore this provider configuration to continue.";
+    resumes.mockImplementation(async () => {
+        throw new Error(refusal);
     });
-    await client.agent.loadSession({
-        sessionId,
-        cwd: "/workspace",
-        mcpServers: [],
-    });
-    expect(resumes).toHaveBeenCalledTimes(2);
-    expect(resumes).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-            modelProvider: "one",
-            model: "native:gpt-5",
-        }),
-    );
+    await expect(client.agent.loadSession({sessionId, cwd: "/workspace", mcpServers: []})).rejects.toThrow();
+    // One attempt on the provider Codex runs on; nothing stands in for the recorded one.
+    expect(resumes).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({modelProvider: "openai"}));
 });
 
 describe("ALwith providers/set validation", () => {
@@ -503,6 +447,6 @@ describe("ALwith providers/set validation", () => {
         invalid(request => {
             const path = join(catalogDirectory, "bad.json");
             writeFileSync(path, JSON.stringify({models: [{supported_reasoning_levels: []}]}));
-            request._meta.codex.config.model_catalog_json = path;
+            request._meta.codex.modelCatalog = path;
         }));
 });

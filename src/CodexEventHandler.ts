@@ -74,6 +74,7 @@ import {StandardSubagentEventRouter} from "./subagents/StandardSubagentEventRout
 import type {SubagentState} from "./subagents/AcpSubagents";
 import {updateRateLimits} from "./RateLimitsMap";
 import {AGENT_FILE_CHANGE_REPORT_MAX_DIFF_BYTES} from "./AgentFileChangeReport";
+import {takeMoveToHttp} from "./alwith/codex/responsesProxy";
 import {createSessionNotice} from "./SessionNotice";
 import {isStaleAutomaticTitleEcho} from "./SessionIndexTitles";
 import {readableServiceErrorMessage, userFacingFailureMessage} from "./ServiceErrorMessage";
@@ -750,6 +751,13 @@ export class CodexEventHandler {
             case "configWarning":
                 return await this.createConfigWarningEvent(notification.params);
             case "warning":
+                // Routing a gateway model over HTTP is no failure; a connection Codex gave up on by itself still is.
+                if (
+                    notification.params.message.startsWith("Falling back from WebSockets to HTTPS transport") &&
+                    notification.params.threadId !== null &&
+                    takeMoveToHttp(notification.params.threadId)
+                )
+                    return null;
                 return this.createWarningEvent(notification.params);
             case "hook/completed":
                 return this.createHookCompletedEvent(notification.params);

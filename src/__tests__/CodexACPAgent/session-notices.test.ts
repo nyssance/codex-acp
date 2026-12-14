@@ -64,6 +64,15 @@ describe("session notices", () => {
             .toMatchFileSnapshot("data/session-notices-air-fallback.json");
     });
 
+    it("reports a change of transport that Codex made by itself", async () => {
+        const fixture = await createFixture(noticeCapabilities);
+        await sendNotifications(fixture, [
+            {method: "warning", params: {threadId: sessionId, message: "Falling back from WebSockets to HTTPS transport. stream disconnected"}},
+        ]);
+
+        expect(String(fixture.getAcpConnectionDump([]))).toContain("Falling back from WebSockets to HTTPS transport");
+    });
+
     it("preserves optional descriptions and supplies nonempty titles for empty upstream text", async () => {
         const fixture = await createFixture(noticeCapabilities);
         await sendNotifications(fixture, [

@@ -73,3 +73,105 @@ describeIntegration("integration: compaction after a thread moves from OpenAI to
         }
     });
 });
+
+describeIntegration("integration: a model selected without a following turn", () => {
+    it("is the model of the session when it is opened again", async () => {
+        const openai = await startMockResponsesServer();
+        const gateway = await startMockResponsesServer();
+        const agent = await createSpawnedAgentFixture(async () => {}, {
+            INITIAL_AGENT_MODE: AgentMode.ReadOnly.id,
+            CODEX_CONFIG: JSON.stringify({openai_base_url: openai.baseUrl}),
+        });
+        try {
+            await agent.connection.request(acp.methods.agent.initialize, {
+                protocolVersion: acp.PROTOCOL_VERSION,
+                clientCapabilities: {fs: {readTextFile: true, writeTextFile: true}, terminal: true},
+                clientInfo: {name: "vitest", version: "1.0.0"},
+            });
+            await agent.connection.request(acp.methods.agent.authenticate, {methodId: "api-key", _meta: {"api-key": {apiKey: "sk-test-not-real"}}});
+            await agent.connection.request("providers/set", {
+                providerId: "openai",
+                apiType: "openai",
+                baseUrl: gateway.baseUrl,
+                _meta: {codex: {id: "one", mode: "catalog", name: "One"}, alwith: {models: [{id: GATEWAY_MODEL, label: "Model A"}]}},
+            });
+            const {sessionId} = await agent.createSession();
+            await legacySetSessionModel(agent.connection, {sessionId, modelId: INTEGRATION_MODEL_ID.toString()});
+            openai.setResponseHandler(() => textResponse("native answer"));
+            await sendPrompt(agent, sessionId, "first question");
+
+            const selection = `gateway:one:${GATEWAY_MODEL}`;
+            await agent.connection.request("session/set_config_option", {sessionId, configId: "model", value: selection});
+            await agent.connection.request("session/close", {sessionId});
+            const reopened = (await agent.connection.request("session/resume", {cwd: agent.workspaceDir, sessionId, mcpServers: []})) as {
+                configOptions: Array<{id: string; currentValue: unknown}>;
+            };
+            expect(reopened.configOptions.find(option => option.id === "model")?.currentValue).toBe(selection);
+            expect(gateway.requests).toHaveLength(0);
+        } finally {
+            try {
+                await agent.dispose();
+            } finally {
+                await openai.close();
+                await gateway.close();
+            }
+        }
+    });
+});
+
+describeIntegration("integration: compaction after a thread moves from a gateway back to OpenAI", () => {
+    it("compacts with the gateway model that wrote the history while an OpenAI model is selected", async () => {
+        const openai = await startMockResponsesServer();
+        const gateway = await startMockResponsesServer();
+        const agent = await createSpawnedAgentFixture(async () => {}, {
+            INITIAL_AGENT_MODE: AgentMode.ReadOnly.id,
+            CODEX_CONFIG: JSON.stringify({openai_base_url: openai.baseUrl}),
+        });
+        try {
+            await agent.connection.request(acp.methods.agent.initialize, {
+                protocolVersion: acp.PROTOCOL_VERSION,
+                clientCapabilities: {fs: {readTextFile: true, writeTextFile: true}, terminal: true},
+                clientInfo: {name: "vitest", version: "1.0.0"},
+            });
+            await agent.connection.request(acp.methods.agent.authenticate, {methodId: "api-key", _meta: {"api-key": {apiKey: "sk-test-not-real"}}});
+            const {sessionId} = await agent.createSession();
+            await legacySetSessionModel(agent.connection, {sessionId, modelId: INTEGRATION_MODEL_ID.toString()});
+            // This endpoint answers a compaction request with text, as one that cannot compact this history.
+            openai.setResponseHandler(() => textResponse("native answer"));
+            gateway.setResponseHandler(request =>
+                (request as {model?: unknown}).model === GATEWAY_MODEL
+                    ? textResponse(inputTexts(request).at(-1)!.startsWith("You are performing a CONTEXT CHECKPOINT COMPACTION") ? "HANDOFF-SUMMARY" : "gateway answer")
+                    : undefined,
+            );
+            await agent.connection.request("providers/set", {
+                providerId: "openai",
+                apiType: "openai",
+                baseUrl: gateway.baseUrl,
+                _meta: {codex: {id: "one", mode: "catalog", name: "One"}, alwith: {models: [{id: GATEWAY_MODEL, label: "Model A"}]}},
+            });
+            const select = (value: string) => agent.connection.request("session/set_config_option", {sessionId, configId: "model", value});
+
+            await select(`gateway:one:${GATEWAY_MODEL}`);
+            expect((await sendPrompt(agent, sessionId, "first question")).stopReason).toBe("end_turn");
+            await select(INTEGRATION_MODEL_ID.model);
+            expect((await sendPrompt(agent, sessionId, "/compact")).stopReason).toBe("end_turn");
+            expect((await sendPrompt(agent, sessionId, "second question")).stopReason).toBe("end_turn");
+
+            // Codex repeats the compaction with the model that wrote the history, on the route of the selected one.
+            const models = (requests: unknown[]) => [...new Set(requests.map(request => String((request as {model?: unknown}).model)))];
+            expect(models(openai.requests).filter(model => model === GATEWAY_MODEL || model.startsWith("gateway:"))).toEqual([]);
+            expect(models(gateway.requests)).toEqual([GATEWAY_MODEL]);
+            expect(inputTexts(gateway.requests.at(-1)).at(-1)).toMatch(/^You are performing a CONTEXT CHECKPOINT COMPACTION/);
+            // The gateway's summary is the history of the next turn, which OpenAI serves.
+            const next = inputTexts(openai.requests.find(request => inputTexts(request).at(-1) === "second question"));
+            expect(next.some(text => text.endsWith("HANDOFF-SUMMARY"))).toBe(true);
+        } finally {
+            try {
+                await agent.dispose();
+            } finally {
+                await openai.close();
+                await gateway.close();
+            }
+        }
+    });
+});

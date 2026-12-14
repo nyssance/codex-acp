@@ -319,8 +319,10 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
 
     it("skips stale selections and runtime refusals, then continues applying later entries", async () => {
         await connect();
+        // Codex refuses the collaboration mode and records the model.
         const refused = vi.fn(async () => { throw new Error("Settings refused by Codex"); });
-        h.setCodexResponse("thread/settings/update", refused);
+        h.setCodexResponse("thread/settings/update", async params =>
+            (params as {collaborationMode?: unknown}).collaborationMode !== undefined ? refused() : {});
         const response = await h.request("session/new", {cwd, mcpServers: [], configOptions: [
             idValue("unknown", "stale"),
             idValue("reasoning_effort", "high"), // Only available after selecting advanced.

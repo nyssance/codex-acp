@@ -21,12 +21,27 @@ import {ProxyDiagnostics, transportErrors} from "./proxyDiagnostics";
 import {isRecord} from "../../permissions/json";
 import {CompactionResponse, CompactionSink, summaryRequest} from "./externalCompaction";
 import {GatewayWebSearch, type SearchUpstream} from "./gatewayWebSearch";
-import {compatibleResponsesRequest} from "./responsesCompatibility";
+import {compatibleResponsesRequest, requestGateway} from "./responsesCompatibility";
 import {CLAUDE_LOGIN_HEADER} from "./claudeLoginHeader";
 
 /** One WebSocket message, and the bytes a stalled peer may leave queued before the connection is dropped. */
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 /** Failures of a request body the proxy read whole but could not use; Codex gets 400 with the code. */
+/** Marks a request one route handed to another, so that the receiving route serves it itself. Never sent upstream. */
+const GATEWAY_HANDOVER_HEADER = "x-alwith-gateway-handover";
+
+/** Threads this proxy told to leave WebSocket for HTTP. Codex names its thread in every handshake. */
+const movedToHttp = new Set<string>();
+
+function moveToHttp(request: IncomingMessage): void {
+    const thread = request.headers["x-client-request-id"];
+    if (typeof thread === "string") movedToHttp.add(thread);
+}
+
+/** True once for a thread whose move to HTTP was this proxy's routing, not a failure of the connection. */
+export function takeMoveToHttp(threadId: string): boolean {
+    return movedToHttp.delete(threadId);
+}
 const INVALID_REQUEST_CODES = new Set(["REQUEST_BODY_DECOMPRESS_FAILED", "REQUEST_BODY_PARSE_FAILED", "REQUEST_BODY_REWRITE_FAILED"]);
 
 /** Runs one step of preparing a request; a failure keeps its cause and names the step. */
@@ -89,6 +104,7 @@ function usageLimitHeaders(notice: string): Record<string, string> {
     };
 }
 const HOP_HEADERS = new Set([
+    GATEWAY_HANDOVER_HEADER,
     "host",
     "connection",
     "upgrade",
@@ -149,6 +165,8 @@ export class ResponsesProxy {
     private readonly webSearch = new GatewayWebSearch();
     private starting: Promise<void> | null = null;
     private closed = false;
+    /** Where a gateway's requests are served: the local route that holds its endpoint and credential. */
+    private gateways: ((gateway: string) => Promise<string>) | null = null;
 
     /** `anthropic` answers `/responses` from the route's Anthropic Messages endpoint; the route's bearer token is its API key. */
     private readonly destination: "native" | "external";
@@ -214,6 +232,15 @@ export class ResponsesProxy {
                         return;
                     }
                     diagnostic.target(target);
+                    // An account's own upstream accepts no connection without the account. Codex sends a turn
+                    // over HTTP after this answer, where a gateway model is served without one.
+                    if (this.destination === "native" && this.gateways !== null && request.headers.authorization === undefined) {
+                        moveToHttp(request);
+                        diagnostic.forwarded(426);
+                        diagnostic.end("completed");
+                        socket.end("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                        return;
+                    }
                     this.upgradeWebsocket(request, socket, head, target, diagnostic);
                 })
                 .catch((error: unknown) => {
@@ -260,6 +287,15 @@ export class ResponsesProxy {
         const address = this.server.address();
         if (!address || typeof address === "string") throw new Error("Responses compatibility proxy has no TCP address");
         return `http://127.0.0.1:${address.port}/${token}`;
+    }
+
+    /**
+     * A request is served by the gateway its model names, whichever route Codex sent it on. Codex
+     * sends a request for another model than the selected one, such as the compaction of history
+     * with the model that wrote it, to the endpoint of the selected one.
+     */
+    routeGateways(resolve: (gateway: string) => Promise<string>): void {
+        this.gateways = resolve;
     }
 
     close(): void {
@@ -355,6 +391,15 @@ export class ResponsesProxy {
         } else {
             const decoded = requestStep("REQUEST_BODY_DECOMPRESS_FAILED", () => (encoding === "zstd" ? zstdDecompressSync(bytes) : bytes));
             diagnostic.requestDecoded(decoded.length);
+            // A request that already came from another route's hand-over is this route's own.
+            const gateway =
+                this.gateways === null || request.headers[GATEWAY_HANDOVER_HEADER] !== undefined
+                    ? null
+                    : requestStep("REQUEST_BODY_PARSE_FAILED", () => requestGateway(decoded.toString("utf8")));
+            if (gateway !== null) {
+                await this.handOver(gateway, target.pathname.endsWith("/compact") ? "/responses/compact" : "/responses", request, response, decoded, diagnostic);
+                return;
+            }
             const {compatible, parsed} = requestStep("REQUEST_BODY_PARSE_FAILED", () => {
                 const compatible = compatibleResponsesRequest(decoded.toString("utf8"), this.destination);
                 return {compatible, parsed: this.destination === "external" ? (JSON.parse(compatible) as unknown) : null};
@@ -502,6 +547,142 @@ export class ResponsesProxy {
                 upstream.end(body);
             });
         } finally {
+            this.aborts.delete(abort);
+        }
+    }
+
+    /** Sends a request to its gateway's own route, which adds the credential and speaks the gateway's protocol. */
+    private async handOver(
+        gateway: string,
+        path: string,
+        request: IncomingMessage,
+        response: ServerResponse,
+        body: Buffer,
+        diagnostic: ProxyDiagnostics,
+    ): Promise<void> {
+        let base: string;
+        try {
+            base = await this.gateways!(gateway);
+        } catch (error) {
+            diagnostic.forwarded(400);
+            response.writeHead(400, {"content-type": "application/json"}).end(
+                JSON.stringify({error: {code: "gateway_not_configured", message: error instanceof Error ? error.message : String(error)}}),
+            );
+            return;
+        }
+        // Only what describes the request leaves this route: its account headers belong to its own upstream.
+        const headers: Record<string, string> = {"content-type": "application/json", "content-length": String(body.length), [GATEWAY_HANDOVER_HEADER]: "1"};
+        for (const name of ["accept", "user-agent", "openai-beta"]) {
+            const value = request.headers[name];
+            if (typeof value === "string") headers[name] = value;
+        }
+        const abort = new AbortController();
+        this.aborts.add(abort);
+        response.once("close", () => abort.abort());
+        diagnostic.stage("connect_upstream");
+        diagnostic.sent(body.length);
+        try {
+            await new Promise<void>((resolve, reject) => {
+                const upstream = httpRequest(new URL(`${base}${path}`), {method: "POST", headers, signal: abort.signal, agent: false}, incoming => {
+                    diagnostic.headers(incoming.statusCode!, null);
+                    incoming.on("data", (chunk: Buffer) => diagnostic.received(chunk.length));
+                    response.writeHead(incoming.statusCode!, forwardingHeaders(incoming.headers, false));
+                    pipeline(incoming, response, error => (error ? reject(error) : resolve()));
+                });
+                upstream.once("error", reject);
+                upstream.end(body);
+            });
+        } finally {
+            this.aborts.delete(abort);
+        }
+    }
+
+    /**
+     * Answers one `response.create` of a WebSocket connection from a gateway's HTTP route. The events of both
+     * transports are the same objects. The answer names no response: a gateway keeps none, and Codex sends its
+     * next request in full after a response without an id.
+     */
+    private async answerFromGateway(
+        gateway: string,
+        request: IncomingMessage,
+        downstream: WebSocket,
+        create: Record<string, unknown>,
+    ): Promise<void> {
+        const send = (event: Record<string, unknown>): void => {
+            if (downstream.readyState === WebSocket.OPEN) downstream.send(JSON.stringify(event));
+        };
+        const {type: _type, generate, previous_response_id: previous, ...fields} = create;
+        if (previous !== undefined && previous !== null) throw new Error("A gateway request continues a response the gateway never named");
+        if (generate === false) {
+            // A warm-up asks for no output, and a gateway has no connection of its own to warm.
+            send({type: "response.created", response: {id: ""}});
+            send({type: "response.completed", response: {id: "", output: []}});
+            return;
+        }
+        let base: string;
+        try {
+            base = await this.gateways!(gateway);
+        } catch (error) {
+            send({type: "error", status: 400, error: {code: "gateway_not_configured", message: error instanceof Error ? error.message : String(error)}});
+            return;
+        }
+        const body = Buffer.from(JSON.stringify({...fields, stream: true}));
+        const headers: Record<string, string> = {
+            "content-type": "application/json",
+            "content-length": String(body.length),
+            accept: "text/event-stream",
+            [GATEWAY_HANDOVER_HEADER]: "1",
+        };
+        const agent = request.headers["user-agent"];
+        if (typeof agent === "string") headers["user-agent"] = agent;
+        const abort = new AbortController();
+        this.aborts.add(abort);
+        const closed = (): void => abort.abort();
+        downstream.once("close", closed);
+        try {
+            const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
+                const upstream = httpRequest(new URL(`${base}/responses`), {method: "POST", headers, signal: abort.signal, agent: false}, resolve);
+                upstream.once("error", reject);
+                upstream.end(body);
+            });
+            incoming.setEncoding("utf8");
+            if (incoming.statusCode! >= 400) {
+                let text = "";
+                for await (const chunk of incoming) text += chunk as string;
+                let error: unknown;
+                try {
+                    const parsed: unknown = JSON.parse(text);
+                    error = isRecord(parsed) ? parsed["error"] : undefined;
+                } catch {
+                    error = undefined;
+                }
+                send({type: "error", status: incoming.statusCode!, error: isRecord(error) ? error : {message: text}});
+                return;
+            }
+            let buffered = "";
+            let ended = false;
+            for await (const chunk of incoming) {
+                buffered += chunk as string;
+                for (let end = buffered.search(/\r?\n\r?\n/); end !== -1; end = buffered.search(/\r?\n\r?\n/)) {
+                    const block = buffered.slice(0, end);
+                    buffered = buffered.slice(end).replace(/^\r?\n\r?\n/, "");
+                    const data = block
+                        .split(/\r?\n/)
+                        .filter(line => line.startsWith("data:"))
+                        .map(line => line.slice(5).trimStart())
+                        .join("\n");
+                    if (data === "" || data === "[DONE]") continue;
+                    const event: unknown = JSON.parse(data);
+                    if (!isRecord(event)) throw new Error("A gateway event is not an object");
+                    const response = event["response"];
+                    send(event["type"] === "response.completed" && isRecord(response) ? {...event, response: {...response, id: ""}} : event);
+                    ended ||= ["response.completed", "response.failed", "response.incomplete", "error"].includes(String(event["type"]));
+                }
+            }
+            // An HTTP stream that stops is an error by itself; a socket that stays open is not.
+            if (!ended) throw new Error("The gateway stream ended before the response did");
+        } finally {
+            downstream.off("close", closed);
             this.aborts.delete(abort);
         }
     }
@@ -676,12 +857,18 @@ export class ResponsesProxy {
             }
             handedOff = true;
             this.websocket.handleUpgrade(request, socket, head, downstream =>
-                this.forwardWebsocket(downstream, upstream, target.pathname.endsWith("/responses"), diagnostic),
+                this.forwardWebsocket(request, downstream, upstream, target.pathname.endsWith("/responses"), diagnostic),
             );
         });
     }
 
-    private forwardWebsocket(downstream: WebSocket, upstream: WebSocket, transformResponses: boolean, diagnostic: ProxyDiagnostics): void {
+    private forwardWebsocket(
+        request: IncomingMessage,
+        downstream: WebSocket,
+        upstream: WebSocket,
+        transformResponses: boolean,
+        diagnostic: ProxyDiagnostics,
+    ): void {
         this.peers.add(downstream);
         // Responses creates and their output streams are ordered on a WebSocket connection.
         const pending: Array<CompactionResponse | null> = [];
@@ -703,6 +890,16 @@ export class ResponsesProxy {
             let message: string;
             try {
                 const text = messageBytes(data).toString("utf8");
+                const gateway = transformResponses && this.gateways !== null ? requestGateway(text) : null;
+                if (gateway !== null) {
+                    // This connection belongs to its own upstream; a gateway's model is answered on it from the gateway.
+                    this.answerFromGateway(gateway, request, downstream, JSON.parse(text) as Record<string, unknown>).catch(() => {
+                        // Codex sends the request again after a connection that ended without an answer.
+                        if (downstream.readyState === WebSocket.OPEN) downstream.close(1011, "The gateway disconnected");
+                        upstream.terminate();
+                    });
+                    return;
+                }
                 message = transformResponses ? compatibleResponsesRequest(text, this.destination) : text;
                 if (transformResponses && this.destination === "external") {
                     const parsed: unknown = JSON.parse(message);

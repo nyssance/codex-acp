@@ -42,7 +42,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {isDeepStrictEqual} from "node:util";
 import {logger} from "./Logger";
-import {isModelProviderRouteError, isAccountReadAuthFailureError, isAccountReadUnavailableError, isThreadArchiveWhileClosingError, isThreadClosingError} from "./CodexThreadErrors";
+import {isAccountReadAuthFailureError, isAccountReadUnavailableError, isThreadArchiveWhileClosingError, isThreadClosingError} from "./CodexThreadErrors";
 import {listedSessionTitle, normalizeSessionTitle} from "./SessionTitle";
 import {type AcpMcpServer, type McpOverAcpToHttp, type WithAcpMcpServers, normalizeMcpServers, prepareMcpServer} from "./McpServerConfig";
 import type {
@@ -204,7 +204,8 @@ export class CodexAcpClient {
     private gatewayConfigSource: GatewayConfigSource | null;
     private authenticationTail = Promise.resolve();
     private pendingAccountUpdated: Promise<AccountUpdatedNotification> | null = null;
-    private readonly catalogSessions = new Set<string>();
+    /** The model catalog each catalog thread loaded, see {@link ProviderRouting.catalogKey}. */
+    private readonly catalogSessions = new Map<string, string | null>();
     /** The Codex input of a prompt that replaces an earlier user message; see {@link replaceUserMessage}. */
     private readonly replacementInputs = new WeakMap<acp.PromptRequest, UserInput[]>();
     /** The MCP servers each session's thread was loaded with. A loaded thread ignores the servers of a later resume. */
@@ -236,6 +237,12 @@ export class CodexAcpClient {
         this.gatewayConfig = null;
         this.gatewayConfigSource = null;
         this.subagents = new CodexSubagentSubscriptions(codexClient);
+        this.routeGateways();
+    }
+
+    /** The Responses proxy asks for a gateway on each request, so it reads the routing this client holds then. */
+    private routeGateways(): void {
+        this.responsesRoutes.gateways(id => this.providerCatalog.route(id));
     }
 
     closeTransports(): void {
@@ -266,6 +273,7 @@ export class CodexAcpClient {
             this.responsesRoutes.close();
             this.responsesRoutes = previous.responsesRoutes;
         }
+        this.routeGateways();
         for (const [id, settings] of previous.nativeToolSettings) this.nativeToolSettings.set(id, settings);
         for (const [id, servers] of previous.loadedMcpServers) this.loadedMcpServers.set(id, servers);
         this.providerCatalog = previous.providerCatalog;
@@ -735,8 +743,17 @@ export class CodexAcpClient {
      * the raw Codex message.
      */
     private async resumeThread(params: ThreadResumeParams): Promise<ResumedThread> {
+        const closed = Promise.withResolvers<void>();
+        const release = this.codexClient.onClientTransportEvent(event => {
+            if (event.eventType === "notification" && event.method === "thread/closed" && event.params.threadId === params.threadId) closed.resolve();
+        });
         try {
-            const response = await this.codexClient.threadResume(params);
+            const response = await this.codexClient.threadResume(params).catch(async error => {
+                // Codex refuses to resume a thread it is still unloading, after `session/close` or an unsubscribe.
+                // It says so before it reports `thread/closed`, and resumes the thread after that.
+                if (!isThreadClosingError(error) || (await settledWithin(closed.promise, 10_000)) === "pending") throw error;
+                return this.codexClient.threadResume(params);
+            });
             return {
                 thread: response.thread,
                 agentMode: AgentMode.fromThread(response),
@@ -779,6 +796,8 @@ export class CodexAcpClient {
                 // yet"), and there is nothing to list either way.
                 rollout: null,
             };
+        } finally {
+            release();
         }
     }
 
@@ -788,9 +807,7 @@ export class CodexAcpClient {
         previousInstructions?: SessionInstructions,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadata> {
-        return this.restoreCatalogRoute(request.sessionId, () =>
-            this.resumeSessionWithRoute(request, onSubscribed, previousInstructions, live),
-        );
+        return this.resumeSessionWithRoute(request, onSubscribed, previousInstructions, live);
     }
 
     private async resumeSessionWithRoute(
@@ -809,8 +826,6 @@ export class CodexAcpClient {
             request.cwd,
             additionalDirectories,
             request.mcpServers ?? [],
-            route.gatewayId,
-            route.modelProvider,
             route.catalog === true,
             nativeTools,
         );
@@ -829,11 +844,11 @@ export class CodexAcpClient {
             previousInstructions,
         );
         onSubscribed?.();
-        if (route.catalog) this.catalogSessions.add(response.thread.id);
+        if (route.catalog) this.catalogSessions.set(response.thread.id, this.providerCatalog.catalogKey());
         const codexModels = await this.fetchAvailableModels();
         const currentModelId = this.createModelId(
             codexModels,
-            this.providerCatalog.selectionId(response.model, response.modelProvider),
+            this.providerCatalog.selectionId(response.model),
             response.reasoningEffort,
         ).toString();
         const sessionTitle = normalizeSessionTitle(response.thread.name);
@@ -867,9 +882,7 @@ export class CodexAcpClient {
         previousInstructions?: SessionInstructions,
         resolveForkTurn?: SessionForkDependencies["resolveForkTurn"],
     ): Promise<SessionMetadata> {
-        return this.restoreCatalogRoute(request.sessionId, () =>
-            this.forkSessionWithRoute(request, releaseFailedFork, forkCreated, previousInstructions, resolveForkTurn),
-        );
+        return this.forkSessionWithRoute(request, releaseFailedFork, forkCreated, previousInstructions, resolveForkTurn);
     }
 
     private async forkSessionWithRoute(
@@ -895,16 +908,14 @@ export class CodexAcpClient {
                         cwd,
                         directories,
                         mcpServers,
-                        route.gatewayId,
-                        route.modelProvider,
-                        route.catalog === true,
+                                    route.catalog === true,
                         nativeTools,
                     ),
-                getResumeModelProvider: async () => route.modelProvider ?? (await this.getResumeModelProvider()),
+                getResumeModelProvider: () => this.getResumeModelProvider(),
                 ...(route.model ? {initialModel: route.model} : {}),
                 fetchAvailableModels: () => this.fetchAvailableModels(),
                 createCurrentModelId: (models, model, reasoningEffort) =>
-                    this.createModelId(models, this.providerCatalog.selectionId(model, route.modelProvider), reasoningEffort).toString(),
+                    this.createModelId(models, this.providerCatalog.selectionId(model), reasoningEffort).toString(),
                 getCollaborationMode: sessionId => this.getCollaborationMode(sessionId),
                 releaseFailedFork,
                 forkCreated,
@@ -919,7 +930,7 @@ export class CodexAcpClient {
                 await writeSessionInputConfig(this.inputConfigClient, forked.sessionId, storedInput.inputConfig);
             const modelProvider = route.gatewayId ?? (await this.getResumeModelProvider());
             if (nativeTools !== undefined) this.nativeToolSettings.set(forked.sessionId, nativeTools);
-            if (route.catalog) this.catalogSessions.add(forked.sessionId);
+            if (route.catalog) this.catalogSessions.set(forked.sessionId, this.providerCatalog.catalogKey());
             this.loadedMcpServers.set(forked.sessionId, JSON.stringify(request.mcpServers ?? []));
             return {...forked, modelProvider};
         } catch (error) {
@@ -939,9 +950,7 @@ export class CodexAcpClient {
         replayMetadata = false,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadataWithThread> {
-        return this.restoreCatalogRoute(request.sessionId, () =>
-            this.loadSessionWithRoute(request, onSubscribed, previousInstructions, replayMetadata, live),
-        );
+        return this.loadSessionWithRoute(request, onSubscribed, previousInstructions, replayMetadata, live);
     }
 
     private async loadSessionWithRoute(
@@ -961,8 +970,6 @@ export class CodexAcpClient {
             request.cwd,
             additionalDirectories,
             request.mcpServers ?? [],
-            route.gatewayId,
-            route.modelProvider,
             route.catalog === true,
             nativeTools,
         );
@@ -1004,11 +1011,11 @@ export class CodexAcpClient {
                 this.codexClient.threadReplayTurnPages(response.thread.id, response.rollout.turnsBackwardsCursor),
             );
         }
-        if (route.catalog) this.catalogSessions.add(response.thread.id);
+        if (route.catalog) this.catalogSessions.set(response.thread.id, this.providerCatalog.catalogKey());
         const codexModels = await this.fetchAvailableModels();
         const currentModelId = this.createModelId(
             codexModels,
-            this.providerCatalog.selectionId(response.model, response.modelProvider),
+            this.providerCatalog.selectionId(response.model),
             response.reasoningEffort,
         ).toString();
         return {
@@ -1318,8 +1325,6 @@ export class CodexAcpClient {
             request.cwd,
             additionalDirectories,
             request.mcpServers ?? [],
-            route.gatewayId,
-            route.modelProvider,
             route.catalog === true,
             nativeTools,
         );
@@ -1335,7 +1340,7 @@ export class CodexAcpClient {
         });
 
         if (nativeTools !== undefined) this.nativeToolSettings.set(response.thread.id, nativeTools);
-        if (route.catalog) this.catalogSessions.add(response.thread.id);
+        if (route.catalog) this.catalogSessions.set(response.thread.id, this.providerCatalog.catalogKey());
         this.loadedMcpServers.set(response.thread.id, JSON.stringify(request.mcpServers ?? []));
         const codexModels = await this.fetchAvailableModels();
         if (codexModels.length === 0 && !this.isNarrowedByGateway()) {
@@ -1343,7 +1348,7 @@ export class CodexAcpClient {
         }
         const currentModelId = this.newSessionModelId(
             codexModels,
-            this.providerCatalog.selectionId(response.model, response.modelProvider),
+            this.providerCatalog.selectionId(response.model),
             response.reasoningEffort,
         ).toString();
         return {
@@ -1446,7 +1451,6 @@ export class CodexAcpClient {
         let detached = false;
         let resumed = false;
         const unloading = Promise.withResolvers<void>();
-        const closing = Promise.withResolvers<void>();
         const release = this.codexClient.onClientTransportEvent(event => {
             if (event.eventType !== "notification") return;
             if (event.method === "thread/status/changed"
@@ -1454,7 +1458,6 @@ export class CodexAcpClient {
                 unloaded = true;
                 unloading.resolve();
             }
-            if (event.method === "thread/closed" && event.params.threadId === request.sessionId) closing.resolve();
         });
         try {
             const detachment = await this.codexClient.threadUnsubscribe({threadId: request.sessionId});
@@ -1467,11 +1470,7 @@ export class CodexAcpClient {
                 }
                 throw RequestError.invalidRequest(undefined, "Timed out waiting for the session to unload; systemPrompt could not be changed. Retry when idle");
             }
-            const response = await this.resumeThread(params).catch(async error => {
-                // Codex can report the unload just before it finishes closing the thread.
-                if (!isThreadClosingError(error) || (await settledWithin(closing.promise, 10_000)) === "pending") throw error;
-                return this.resumeThread(params);
-            });
+            const response = await this.resumeThread(params);
             resumed = true;
             if (unloaded) this.loadedMcpServers.set(request.sessionId, declared);
             else if (!prompt) return response;
@@ -1678,30 +1677,26 @@ export class CodexAcpClient {
         return settings;
     }
 
-    async realtimeStartParams(sessionId: string, cwd: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    async realtimeStartParams(cwd: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
         if (params["version"] !== "v3" || recordOrNull(params["transport"])?.["type"] !== "webrtc" || params["voice"] != null)
             return params;
-        const route = await this.sessionRoute({sessionId});
-        const config = this.providerRouteConfig(this.config, route.gatewayId);
-        return this.responsesRoutes.realtimeStart(params, config, route.gatewayId ?? (await this.getResumeModelProvider()), {
+        // Voice runs on the provider the thread runs on, whichever gateway serves its text model.
+        const config = this.providerRouteConfig(this.config);
+        return this.responsesRoutes.realtimeStart(params, config, await this.getResumeModelProvider(), {
             cwd,
             readConfig: () => this.codexClient.configRead({includeLayers: false, cwd}),
             readAccount: () => this.getAccount(),
         });
     }
 
-    private providerRouteConfig(overrides: JsonObject, gatewayId: string | null): JsonObject {
-        return this.providerCatalog.active
-            ? this.providerCatalog.routeConfig(Object.fromEntries(Object.entries(overrides).filter((entry): entry is [string, JsonValue] => entry[1] !== undefined)), gatewayId)
-            : mergeGatewayConfig(overrides, this.gatewayConfig);
+    private providerRouteConfig(overrides: JsonObject): JsonObject {
+        return this.providerCatalog.active ? overrides : mergeGatewayConfig(overrides, this.gatewayConfig);
     }
 
     private async createSessionConfig(
         projectPath: string,
         additionalDirectories: string[],
         mcpServers: Array<AcpMcpServer>,
-        gatewayId: string | null = null,
-        transportProvider: string | null = null,
         catalog = this.providerCatalog.hasGateways,
         nativeTools?: NativeToolSettings,
     ): Promise<SessionConfig> {
@@ -1723,7 +1718,7 @@ export class CodexAcpClient {
         const mergedConfig = {
             ...disableUnsupportedSkills(
                 forceGitRootTurnDiffPaths(
-                    this.providerRouteConfig(overrides, gatewayId),
+                    this.providerRouteConfig(overrides),
                 ),
             ),
             ...nativeToolsConfig(nativeTools),
@@ -1731,10 +1726,9 @@ export class CodexAcpClient {
                 trust_level: "trusted",
             }])),
         };
-        const logicalProvider = gatewayId ?? (await this.getResumeModelProvider());
         const transportConfig = await this.responsesRoutes.config(
             mergedConfig,
-            logicalProvider,
+            await this.getResumeModelProvider(),
             {
                 cwd: projectPath,
                 readConfig: () =>
@@ -1744,10 +1738,7 @@ export class CodexAcpClient {
                     }),
                 readAccount: () => this.getAccount(),
             },
-            transportProvider ?? logicalProvider,
             catalog ? this.providerCatalog.modelAliases() : undefined,
-            this.providerCatalog.gateway(gatewayId)?.apiType,
-            this.providerCatalog.gateway(gatewayId)?.webSearch,
         );
         const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(transportConfig, additionalDirectories);
         const {effectiveConfig, permissionProfileMetadata} = await this.readWorkspaceConfig(projectPath, additionalDirectories);
@@ -2123,23 +2114,14 @@ export class CodexAcpClient {
         });
     }
 
-    private async restoreCatalogRoute<T>(sessionId: string, operation: () => Promise<T>): Promise<T> {
-        try {
-            return await operation();
-        } catch (error) {
-            if (this.catalogSessions.has(sessionId) || !isModelProviderRouteError(error)) {
-                throw error;
-            }
-            let model: string | null | undefined;
-            try {
-                model = (await this.codexClient.threadRead({threadId: sessionId})).thread.model;
-            } catch (readError) {
-                throw new AggregateError([error, readError], `Could not read the persisted provider route of ${sessionId}`);
-            }
-            if (!model?.startsWith("native:") && !model?.startsWith("gateway:")) throw error;
-            this.catalogSessions.add(sessionId);
-            return operation();
-        }
+    /** Records a selection in the thread, so it outlives this process even when no turn follows it. */
+    async selectModel(sessionId: string, selection: string): Promise<void> {
+        await this.codexClient.threadSettingsUpdate({threadId: sessionId, model: this.nativeModel(selection, sessionId)});
+    }
+
+    /** Whether the thread already serves every model of the current catalog, so selecting one needs no reload. */
+    servesCatalog(sessionId: string): boolean {
+        return (this.catalogSessions.get(sessionId) ?? null) === this.providerCatalog.catalogKey();
     }
 
     private nativeModel(selection: string, sessionId: string): string {
@@ -2153,8 +2135,8 @@ export class CodexAcpClient {
     }
 
     /**
-     * The provider a session starts on. A thread's provider is fixed when Codex creates it, so the initial
-     * `model` config option decides it here; the standard application of initial options runs after setup.
+     * The model a session starts on and the gateway that serves it. A thread never leaves the provider
+     * Codex runs on: the model identifier names the gateway, and the Responses proxy routes by it.
      */
     async sessionRoute(request: {sessionId?: string; configOptions?: acp.InitialSessionConfigOption[] | null}): Promise<{
         model?: string;
@@ -2167,54 +2149,24 @@ export class CodexAcpClient {
         const selection = typeof requested === "string" && this.providerCatalog.offers(requested) ? requested : undefined;
         const catalog =
             this.providerCatalog.hasGateways || (request.sessionId !== undefined && this.catalogSessions.has(request.sessionId));
-        const persisted =
-            request.sessionId && (catalog || this.providerCatalog.active)
-                ? (await this.codexClient.threadRead({threadId: request.sessionId})).thread
-                : null;
-        // Catalog history retains its wire identity after unused gateways are removed.
-        if (catalog) {
-            const model =
-                typeof selection === "string"
-                    ? selection
-                    : persisted
-                      ? this.providerCatalog.selectionId(persisted.model, persisted.modelProvider)
-                      : null;
-            if (typeof selection === "string") this.providerCatalog.upstreamModel(selection);
-            const gatewayId = model === null ? null : this.providerCatalog.selectionProvider(model);
+        if (!catalog) {
             return {
-                catalog: true,
-                ...(model !== null ? {model: this.providerCatalog.nativeModel(model, true)} : {}),
-                gatewayId,
-                modelProvider: persisted?.modelProvider ?? gatewayId ?? (await this.getResumeModelProvider()),
-            };
-        }
-        if (typeof selection === "string") {
-            const model = this.providerCatalog.upstreamModel(selection)!;
-            const gatewayId = this.providerCatalog.gatewayIdFor(selection);
-            return {
-                model,
-                gatewayId,
-                modelProvider: gatewayId ?? (await this.getResumeModelProvider()),
-            };
-        }
-        if (persisted && this.providerCatalog.active) {
-            const thread = persisted;
-            if (this.providerCatalog.hasGateway(thread.modelProvider)) {
-                return {
-                    ...(thread.model ? {model: thread.model} : {}),
-                    gatewayId: thread.modelProvider,
-                    modelProvider: thread.modelProvider,
-                };
-            }
-            return {
-                ...(thread.model ? {model: thread.model} : {}),
+                ...(selection !== undefined ? {model: selection} : {}),
                 gatewayId: null,
-                modelProvider: await this.getResumeModelProvider(),
+                modelProvider: request.sessionId || selection !== undefined ? await this.getResumeModelProvider() : this.getModelProvider(),
             };
         }
+        const model =
+            selection ??
+            (request.sessionId
+                ? this.providerCatalog.selectionId((await this.codexClient.threadRead({threadId: request.sessionId})).thread.model)
+                : null);
+        if (selection !== undefined) this.providerCatalog.upstreamModel(selection);
         return {
-            gatewayId: null,
-            modelProvider: request.sessionId ? await this.getResumeModelProvider() : this.getModelProvider(),
+            catalog: true,
+            ...(model !== null ? {model: this.providerCatalog.nativeModel(model, true)} : {}),
+            gatewayId: model === null ? null : this.providerCatalog.selectionProvider(model),
+            modelProvider: await this.getResumeModelProvider(),
         };
     }
 

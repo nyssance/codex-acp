@@ -96,7 +96,7 @@ describe.skipIf(!enabled)("real Codex gateway compaction across transports", () 
             await port.initialize("codex");
             await port.acpRequest("codex", "auth/login", {methodId: "api-key", _meta: {"api-key": {apiKey: "sk-test-not-real"}}});
             await port.acpRequest("codex", "providers/set", {providerId: "openai", apiType: "openai", baseUrl, _meta: {codex: {id: "local-test", mode: "catalog", name: "Local test"}, alwith: {models: [{id: "gpt-5.6-terra", label: "Local test"}]}}});
-            const opened = await port.acpRequest<{sessionId: string}>("codex", "session/new", {cwd: runtime.workspace, mcpServers: [], configOptions: [{configId: "model", type: "id", value: "native:gpt-6-luna"}]});
+            const opened = await port.acpRequest<{sessionId: string}>("codex", "session/new", {cwd: runtime.workspace, mcpServers: [], configOptions: [{configId: "model", type: "id", value: "gpt-6-luna"}]});
             const sessionId = opened.sessionId;
             async function prompt(text: string): Promise<void> {
                 const start = updates.length;
@@ -112,8 +112,15 @@ describe.skipIf(!enabled)("real Codex gateway compaction across transports", () 
             await prompt("continue after compaction");
             expect(updates.filter(update => update["sessionUpdate"] === "compaction_update" && update["status"] === "failed")).toEqual([]);
             expect(JSON.stringify(updates)).not.toContain("expected exactly one compaction output");
-            expect(new Set(requests.map(request => request.transport))).toEqual(new Set([transport]));
-            expect(requests.flatMap(request => request.body["input"] ?? []).some((item: {type: string}) => item.type === "compaction_trigger" || item.type === "compaction")).toBe(false);
+            await port.acpRequest("codex", "session/set_config_option", {sessionId, configId: "model", type: "id", value: "gpt-6-luna"});
+            await prompt("back on the first model");
+            // Codex's own model keeps the transport of its endpoint, also after a gateway answered on it; a gateway is reached over HTTP.
+            const transports = (gateway: boolean) => new Set(requests.filter(request => (request.body["model"] === "gpt-5.6-terra") === gateway).map(request => request.transport));
+            expect(transports(false)).toEqual(new Set([transport]));
+            expect(transports(true)).toEqual(new Set(["http"]));
+            expect(JSON.stringify(updates)).not.toContain("Falling back from WebSockets");
+            // A gateway never sees Codex's own compaction items; Codex's own model compacts its own way.
+            expect(requests.filter(request => request.body["model"] === "gpt-5.6-terra").flatMap(request => (request.body["input"] ?? []).filter((item: {type: string}) => item.type === "compaction_trigger" || item.type === "compaction").map((item: {type: string}) => `${request.body["model"]}:${item.type}`))).toEqual([]);
             expect(JSON.stringify(requests)).toContain("HANDOFF-SUMMARY");
         } finally {
             try { await runtime?.dispose(); }

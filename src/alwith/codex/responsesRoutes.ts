@@ -6,6 +6,8 @@ import {ResponsesProxy} from "./responsesProxy";
 
 type Config = Record<string, JsonValue | undefined>;
 type Destination = {baseUrl: string; service: "chatgpt" | "api"};
+/** One gateway as a request reaches it: its endpoint, the headers that authenticate there, and what the proxy does for it. */
+export type GatewayRoute = {apiType: "openai" | "anthropic"; baseUrl: string; headers: Record<string, string>; webSearch: boolean};
 type Context = {
     cwd: string;
     readConfig(): Promise<{config: Record<string, unknown>}>;
@@ -20,16 +22,22 @@ export class ResponsesRoutes {
     private readonly messagesProxy = new ResponsesProxy("external", "anthropic");
     private readonly contexts = new Map<string, {context: Context; resolve: () => Promise<string>}>();
 
-    async config(
-        config: Config,
-        provider: string,
-        context: Context,
-        transportProvider: string = provider,
-        aliases?: ModelAlias[],
-        protocol: "openai" | "anthropic" = "openai",
-        webSearch = false,
-    ): Promise<Config> {
-        const externalProxy = protocol === "anthropic" ? this.messagesProxy : this.externalProxy;
+    /**
+     * Gateways are reached by the model a request names, not by a thread's provider: a thread stays on
+     * the provider it was created on, and every route hands a gateway model's request to that gateway.
+     * The resolver is asked for each request, so a gateway changed or removed since takes effect at once.
+     */
+    gateways(resolve: (gateway: string) => GatewayRoute | null): void {
+        const route = async (gateway: string): Promise<string> => {
+            const selected = resolve(gateway);
+            if (selected === null) throw new Error(`The provider connection "${gateway}" of this model is no longer configured`);
+            const proxy = selected.apiType === "anthropic" ? this.messagesProxy : this.externalProxy;
+            return proxy.route(selected.baseUrl, selected.headers, selected.webSearch);
+        };
+        for (const proxy of [this.proxy, this.externalProxy, this.messagesProxy]) proxy.routeGateways(route);
+    }
+
+    async config(config: Config, provider: string, context: Context, aliases?: ModelAlias[]): Promise<Config> {
         if (aliases !== undefined) {
             const effective = await context.readConfig();
             const base = effective.config["model_catalog_json"];
@@ -39,53 +47,20 @@ export class ResponsesRoutes {
             };
         }
         if (provider !== "openai") {
-            const providers = config["model_providers"];
-            if (!providers || typeof providers !== "object" || Array.isArray(providers)) return config;
-            const selected = providers[provider];
-            if (!selected || typeof selected !== "object" || Array.isArray(selected) || typeof selected["base_url"] !== "string")
-                return config;
+            // A provider of the user's own Codex configuration: its requests pass the same boundary.
+            // The provider is defined by this thread's overrides or by the configuration Codex started with.
+            const providers = isRecord(config["model_providers"]) ? config["model_providers"] : {};
+            const inherited = isRecord(providers[provider]) ? undefined : (await context.readConfig()).config["model_providers"];
+            const selected = isRecord(providers[provider]) ? providers[provider] : isRecord(inherited) ? inherited[provider] : undefined;
+            if (!isRecord(selected) || typeof selected["base_url"] !== "string") return config;
             const destination = await this.destination(config, provider, context);
-            if (transportProvider === "openai") {
-                const headers: Record<string, string> = {};
-                const configuredHeaders = selected["http_headers"];
-                if (configuredHeaders && typeof configuredHeaders === "object" && !Array.isArray(configuredHeaders))
-                    for (const [name, value] of Object.entries(configuredHeaders))
-                        if (typeof value === "string") headers[name.toLowerCase()] = value;
-                const environmentHeaders = selected["env_http_headers"];
-                if (environmentHeaders && typeof environmentHeaders === "object" && !Array.isArray(environmentHeaders))
-                    for (const [name, variable] of Object.entries(environmentHeaders)) {
-                        const value = typeof variable === "string" ? process.env[variable] : undefined;
-                        if (value !== undefined && value.trim().length > 0) headers[name.toLowerCase()] = value;
-                    }
-                const keyVariable = selected["env_key"];
-                let token = selected["experimental_bearer_token"];
-                if (typeof keyVariable === "string") {
-                    token = process.env[keyVariable];
-                    if (typeof token !== "string" || token.trim().length === 0)
-                        throw new Error(`Missing environment variable: ${keyVariable}`);
-                }
-                if (typeof token === "string") headers["authorization"] = `Bearer ${token}`;
-                const local = await externalProxy.route(destination.baseUrl, headers, webSearch);
-                const remaining = {...providers};
-                delete remaining[provider];
-                return {
-                    ...config,
-                    model_providers: remaining,
-                    openai_base_url: local,
-                };
-            }
-            const local = await externalProxy.route(destination.baseUrl, undefined, webSearch);
-            const remapped = {...providers};
-            if (transportProvider !== provider) delete remapped[provider];
+            const local = await this.externalProxy.route(destination.baseUrl);
             return {
                 ...config,
                 model_providers: {
-                    ...remapped,
-                    [transportProvider]: {
-                        ...selected,
-                        base_url: local,
-                        ...(transportProvider !== provider ? {requires_openai_auth: false} : {}),
-                    },
+                    ...providers,
+                    // Codex reports the fields a provider leaves unset as null, and accepts none of them back.
+                    [provider]: {...Object.fromEntries(Object.entries(selected).filter(([, value]) => value !== null)), base_url: local},
                 },
             };
         }
@@ -106,18 +81,6 @@ export class ResponsesRoutes {
         // The stable resolver also deduplicates concurrent opens in ResponsesProxy.
         // Opening history never blocks on account or workspace-routing discovery.
         const local = await this.proxy.route(route.resolve);
-        if (transportProvider !== "openai")
-            return {
-                ...config,
-                model_providers: {
-                    [transportProvider]: {
-                        name: "Native Responses",
-                        base_url: local,
-                        wire_api: "responses",
-                        requires_openai_auth: true,
-                    },
-                },
-            };
         return {...config, openai_base_url: local};
     }
 

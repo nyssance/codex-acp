@@ -45,7 +45,6 @@ import {
     isAccountReadUnavailableError,
     isNoActiveTurnError,
     isMissingRolloutError,
-    isThreadClosingError,
     isThreadNotMaterializedError,
     isNonSteerableTurnError,
     isThreadNotFoundError,
@@ -1283,7 +1282,7 @@ export class CodexAcpServer {
                 const session = this.getSessionState(id);
                 const ready = this.ensureSessionReady(session);
                 if (ready) await ready;
-            }, (id, data) => this.codexAcpClient.realtimeStartParams(id, this.getSessionState(id).cwd, data)),
+            }, (id, data) => this.codexAcpClient.realtimeStartParams(this.getSessionState(id).cwd, data)),
         );
     }
 
@@ -3337,8 +3336,17 @@ export class CodexAcpServer {
         rollbackRouting = this.codexAcpClient.providerCatalog,
     ): Promise<void> {
         const target = this.codexAcpClient.providerCatalog.gatewayIdFor(model);
-        const current = this.codexAcpClient.providerCatalog.hasGateway(session.authProvider) ? session.authProvider : null;
-        if (!force && target === current) return;
+        if (!force && this.codexAcpClient.servesCatalog(session.sessionId)) {
+            // The thread already knows the model, and its requests are routed by the model's name.
+            if (ModelId.fromString(session.currentModelId).model !== model) await this.codexAcpClient.selectModel(session.sessionId, model);
+            const provider = target ?? (await this.codexAcpClient.getCurrentModelProvider()) ?? "openai";
+            if (provider === session.authProvider) return;
+            const auth = await this.getAuthStateForProvider(provider);
+            session.authProvider = provider;
+            session.account = auth.account;
+            session.authConfigured = auth.authConfigured;
+            return;
+        }
         if (this.isSessionBusy(session.sessionId) || this.activePrompts.has(session.sessionId)) {
             throw RequestError.invalidRequest(undefined, "Wait for the current turn before changing its provider");
         }
@@ -3369,14 +3377,13 @@ export class CodexAcpServer {
                 });
             } catch (error) {
                 if (!isMissingRolloutError(error) && !isThreadNotMaterializedError(error)) throw error;
-                // A provider is fixed when a thread is resumed, and only a thread with a rollout
+                // A model catalog is fixed when a thread is resumed, and only a thread with a rollout
                 // can be resumed. Codex writes the rollout of a thread placed in a section; a thread
                 // without a rollout has never been placed, so this changes nothing else.
                 await client.appServerClient.connection.sendRequest("thread/section/move", {threadId: session.sessionId, sectionId: null});
             }
             let unloaded = false;
             const [unloadedReady, markUnloaded] = createDeferred<void>();
-            const [closedReady, markClosed] = createDeferred<void>();
             const release = client.appServerClient.onClientTransportEvent(event => {
                 if (event.eventType !== "notification") return;
                 if (
@@ -3387,7 +3394,6 @@ export class CodexAcpServer {
                     unloaded = true;
                     markUnloaded(undefined);
                 }
-                if (event.method === "thread/closed" && event.params.threadId === session.sessionId) markClosed(undefined);
             });
             try {
                 const detached = await client.appServerClient.threadUnsubscribe({threadId: session.sessionId});
@@ -3395,11 +3401,7 @@ export class CodexAcpServer {
                     if ((await settledWithin(unloadedReady, 10_000)) === "pending")
                         throw RequestError.invalidRequest(undefined, "Timed out waiting for the previous thread writer to unload");
                 }
-                const metadata = await resume(model).catch(async error => {
-                    // Codex can report the unload just before it finishes closing the thread.
-                    if (!isThreadClosingError(error) || (await settledWithin(closedReady, 10_000)) === "pending") throw error;
-                    return resume(model);
-                });
+                const metadata = await resume(model);
                 const expectedProvider = target ?? (await client.getCurrentModelProvider()) ?? "openai";
                 const ignoredOverrides =
                     metadata.modelProvider !== expectedProvider ||

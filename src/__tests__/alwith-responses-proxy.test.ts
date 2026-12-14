@@ -7,7 +7,7 @@ import WebSocket, {type RawData, WebSocketServer} from "ws";
 
 import {PROXY_DIAGNOSTIC_PREFIX, ProxyDiagnostics} from "../alwith/codex/proxyDiagnostics";
 
-import {paymentRequiredNotice, ResponsesProxy} from "../alwith/codex/responsesProxy";
+import {paymentRequiredNotice, ResponsesProxy, takeMoveToHttp} from "../alwith/codex/responsesProxy";
 
 const foreign = {
     type: "reasoning",
@@ -619,6 +619,189 @@ it("isolates gateway credentials on websocket upgrades", async () => {
     expect(await receive(socket)).toBe("ready");
     expect(headers["authorization"]).toBe("Bearer gateway-key");
     expect(headers["chatgpt-account-id"]).toBeUndefined();
+});
+
+describe("a request whose model names a gateway", () => {
+    const create = (model: string): string => JSON.stringify({model, input: [message], stream: true});
+    /** An upstream that records what reached it and answers with one SSE event. */
+    async function upstream(name: string): Promise<{url: string; requests: Array<{path: string; headers: Record<string, unknown>; body: Record<string, unknown>}>}> {
+        const requests: Array<{path: string; headers: Record<string, unknown>; body: Record<string, unknown>}> = [];
+        const server = createServer(async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) chunks.push(Buffer.from(chunk));
+            requests.push({path: request.url!, headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8"))});
+            response.writeHead(200, {"content-type": "text/event-stream"}).end(`data: {"type":"response.completed","from":"${name}"}\n\n`);
+        });
+        return {url: await listen(server), requests};
+    }
+
+    it("reaches that gateway with only its credential, from the account's own route and from another gateway's", async () => {
+        const account = await upstream("account");
+        const first = await upstream("first");
+        const second = await upstream("second");
+        const native = proxy();
+        const external = new ResponsesProxy("external");
+        cleanup.push(() => external.close());
+        const keys: Record<string, string> = {first: "first-key", second: "second-key"};
+        const gateways = async (id: string): Promise<string> => {
+            const base = id === "first" ? first.url : id === "second" ? second.url : null;
+            if (base === null) throw new Error(`The provider connection "${id}" of this model is no longer configured`);
+            return external.route(`${base}/v1`, {authorization: `Bearer ${keys[id]!}`});
+        };
+        native.routeGateways(gateways);
+        external.routeGateways(gateways);
+        const accountRoute = await native.route(`${account.url}/backend-api/codex`);
+        const headers = {authorization: "Bearer account-token", "chatgpt-account-id": "account", "content-type": "application/json"};
+
+        // The compaction of a history written on a gateway, sent after the person moved to one of Codex's models.
+        const moved = await fetch(`${accountRoute}/responses`, {method: "POST", headers, body: create("gateway:first:same-name")});
+        expect(await moved.text()).toContain('"from":"first"');
+        expect(first.requests[0]).toMatchObject({path: "/v1/responses", body: {model: "same-name"}});
+        expect(first.requests[0]!.headers["authorization"]).toBe("Bearer first-key");
+        expect(first.requests[0]!.headers["chatgpt-account-id"]).toBeUndefined();
+        expect(first.requests[0]!.headers["x-alwith-gateway-handover"]).toBeUndefined();
+
+        // Two gateways that serve a model of the same name stay apart.
+        const other = await fetch(`${accountRoute}/responses`, {method: "POST", headers, body: create("gateway:second:same-name")});
+        expect(await other.text()).toContain('"from":"second"');
+        expect(second.requests[0]!.headers["authorization"]).toBe("Bearer second-key");
+
+        // A request sent on one gateway's route for another gateway's model.
+        const firstRoute = await gateways("first");
+        const crossed = await fetch(`${firstRoute}/responses`, {method: "POST", headers, body: create("gateway:second:same-name")});
+        expect(await crossed.text()).toContain('"from":"second"');
+        expect(first.requests).toHaveLength(1);
+
+        // The credential is read for each request.
+        keys["first"] = "rotated-key";
+        await (await fetch(`${accountRoute}/responses`, {method: "POST", headers, body: create("gateway:first:same-name")})).text();
+        expect(first.requests[1]!.headers["authorization"]).toBe("Bearer rotated-key");
+
+        // One of Codex's own models stays on the account's route, with the account.
+        const own = await fetch(`${accountRoute}/responses`, {method: "POST", headers, body: create("native:gpt-own")});
+        expect(await own.text()).toContain('"from":"account"');
+        expect(account.requests).toHaveLength(1);
+        expect(account.requests[0]).toMatchObject({path: "/backend-api/codex/responses", body: {model: "gpt-own"}});
+        expect(account.requests[0]!.headers["authorization"]).toBe("Bearer account-token");
+    });
+
+    it("fails by name when its gateway is no longer configured, without reaching any upstream", async () => {
+        const account = await upstream("account");
+        const native = proxy();
+        native.routeGateways(async id => {
+            throw new Error(`The provider connection "${id}" of this model is no longer configured`);
+        });
+        const route = await native.route(account.url);
+        const response = await fetch(`${route}/responses`, {method: "POST", body: create("gateway:removed:model")});
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+            error: {code: "gateway_not_configured", message: 'The provider connection "removed" of this model is no longer configured'},
+        });
+        expect(account.requests).toHaveLength(0);
+    });
+
+    it("answers on the account's websocket from the gateway, and leaves the connection to the account's own models", async () => {
+        const messages: string[] = [];
+        const server = createServer();
+        const sockets = new WebSocketServer({server});
+        cleanup.push(() => sockets.close());
+        sockets.on("connection", socket =>
+            socket.on("message", data => {
+                messages.push(rawText(data));
+                socket.send('{"type":"response.completed","response":{"id":"resp-account"}}');
+            }),
+        );
+        const requests: Array<{headers: Record<string, unknown>; body: Record<string, unknown>}> = [];
+        let status = 200;
+        const gateway = createServer(async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) chunks.push(Buffer.from(chunk));
+            requests.push({headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8"))});
+            if (status !== 200) {
+                response.writeHead(status, {"content-type": "application/json"}).end('{"error":{"code":"invalid_api_key","message":"Bad key"}}');
+                return;
+            }
+            response.writeHead(200, {"content-type": "text/event-stream"});
+            // Events arrive split across chunks, as a network delivers them.
+            response.write('event: response.created\ndata: {"type":"response.created","response":{"id":"resp-gateway"}}\n\ndata: {"type":"resp');
+            response.end('onse.completed","response":{"id":"resp-gateway","usage":null}}\n\ndata: [DONE]\n\n');
+        });
+        const gatewayUrl = await listen(gateway);
+        const external = new ResponsesProxy("external");
+        cleanup.push(() => external.close());
+        const native = proxy();
+        native.routeGateways(async id => {
+            if (id !== "first") throw new Error(`The provider connection "${id}" of this model is no longer configured`);
+            return external.route(`${gatewayUrl}/v1`, {authorization: "Bearer first-key"});
+        });
+        const route = (await native.route(await listen(server))).replace("http:", "ws:");
+
+        const socket = new WebSocket(`${route}/responses`, {
+            headers: {authorization: "Bearer account-token", "x-client-request-id": "thread-with-account"},
+        });
+        await once(socket, "open");
+        const received: Array<Record<string, unknown>> = [];
+        socket.on("message", data => received.push(JSON.parse(rawText(data))));
+        const answers = async (count: number): Promise<Array<Record<string, unknown>>> => {
+            await vi.waitFor(() => expect(received.length).toBeGreaterThanOrEqual(count));
+            return received.splice(0);
+        };
+
+        socket.send(JSON.stringify({type: "response.create", model: "gateway:first:model", input: [message]}));
+        // The answer names no response, so Codex sends its next request in full.
+        expect(await answers(2)).toEqual([
+            {type: "response.created", response: {id: "resp-gateway"}},
+            {type: "response.completed", response: {id: "", usage: null}},
+        ]);
+        expect(requests[0]!.body).toEqual({model: "model", input: [message], stream: true});
+        expect(requests[0]!.headers["authorization"]).toBe("Bearer first-key");
+        expect(messages).toHaveLength(0);
+
+        // A warm-up asks for no output and reaches no gateway.
+        socket.send(JSON.stringify({type: "response.create", model: "gateway:first:model", input: [message], generate: false}));
+        expect(await answers(2)).toEqual([
+            {type: "response.created", response: {id: ""}},
+            {type: "response.completed", response: {id: "", output: []}},
+        ]);
+        expect(requests).toHaveLength(1);
+
+        // What a gateway refuses arrives as the same error a WebSocket upstream reports.
+        status = 401;
+        socket.send(JSON.stringify({type: "response.create", model: "gateway:first:model", input: [message]}));
+        expect(await answers(1)).toEqual([{type: "error", status: 401, error: {code: "invalid_api_key", message: "Bad key"}}]);
+        socket.send(JSON.stringify({type: "response.create", model: "gateway:removed:model", input: [message]}));
+        expect(await answers(1)).toEqual([
+            {
+                type: "error",
+                status: 400,
+                error: {code: "gateway_not_configured", message: 'The provider connection "removed" of this model is no longer configured'},
+            },
+        ]);
+
+        // The same connection still carries the account's own model to the account's upstream.
+        socket.send(JSON.stringify({type: "response.create", model: "native:gpt-own", input: [message]}));
+        expect(await answers(1)).toEqual([{type: "response.completed", response: {id: "resp-account"}}]);
+        expect(messages.map(text => JSON.parse(text).model)).toEqual(["gpt-own"]);
+        expect(socket.readyState).toBe(WebSocket.OPEN);
+        expect(takeMoveToHttp("thread-with-account")).toBe(false);
+        socket.close();
+    });
+
+    it("refuses a websocket that carries no account, and knows that turn's move to HTTP as its own", async () => {
+        const server = createServer();
+        const sockets = new WebSocketServer({server});
+        cleanup.push(() => sockets.close());
+        const native = proxy();
+        native.routeGateways(async () => "http://127.0.0.1:1/unused");
+        const route = (await native.route(await listen(server))).replace("http:", "ws:");
+
+        const anonymous = new WebSocket(`${route}/responses`, {headers: {"x-client-request-id": "thread-without-account"}});
+        const [, rejected] = (await once(anonymous, "unexpected-response")) as [unknown, {statusCode: number}];
+        expect(rejected.statusCode).toBe(426);
+        expect(takeMoveToHttp("thread-without-account")).toBe(true);
+        expect(takeMoveToHttp("thread-without-account")).toBe(false);
+        expect(takeMoveToHttp("another-thread")).toBe(false);
+    });
 });
 
 describe("an exhausted balance reported as HTTP 402", () => {

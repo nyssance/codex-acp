@@ -1,6 +1,14 @@
 import {isRecord} from "../../permissions/json";
 import {expandSummaries} from "./externalCompaction";
 
+/** The gateway a request's model names (`gateway:<connection>:<model>`), or `null` for one of Codex's own models. */
+export function requestGateway(body: string): string | null {
+    const request: unknown = JSON.parse(body);
+    const selected = isRecord(request) ? request["model"] : undefined;
+    const match = typeof selected === "string" ? /^gateway:([^:]+):[^:]+$/.exec(selected) : null;
+    return match ? decodeURIComponent(match[1]!) : null;
+}
+
 /** Native Responses rejects plaintext reasoning input, including foreign encrypted envelopes. */
 export function compatibleResponsesRequest(body: string, destination: "native" | "external" = "native"): string {
     const request: unknown = JSON.parse(body);

@@ -44,7 +44,7 @@ export interface GatewayGroup {
 }
 
 export interface Gateway {
-    /** `_meta.codex.id`: the `model_providers` entry, `modelProvider` value and select group of this gateway. */
+    /** `_meta.codex.id`: the connection named in this gateway's model identifiers, and its select group. */
     id: string;
     /** `anthropic` is an Anthropic Messages endpoint: Codex still speaks Responses, to the adapter's translating proxy. */
     apiType: "openai" | "anthropic";
@@ -55,11 +55,11 @@ export interface Gateway {
     models: GatewayModel[];
     /** Model the client wants selected on the gateway, when it told us. */
     model: string | null;
-    /** Bearer token Codex sends itself (`experimental_bearer_token`), when the client told us. */
+    /** The gateway's key, sent as a bearer token with each of its requests, when the client told us. */
     bearerToken: string | null;
-    /** Extra top-level Codex thread-config keys that ride along with the gateway (`_meta.codex.config`). */
-    config: JsonObject;
-    /** Entries of `config.model_catalog_json`, keyed by slug, when the client pointed at one. */
+    /** `_meta.codex.modelCatalog`: the Codex model catalog file describing this gateway's models, when the client pointed at one. */
+    modelCatalog: string | null;
+    /** Entries of `modelCatalog`, keyed by slug. */
     catalogEntries: Map<string, CatalogEntry>;
     /** `_meta.alwith.webSearch`: the gateway serves DeepSeek's `/v1/tools/search` and `/v1/tools/fetch`, which run Codex's hosted web search. */
     webSearch: boolean;
@@ -68,11 +68,10 @@ export interface Gateway {
 /**
  * Client-configured routing for Codex's OpenAI slot (ACP `providers/*`).
  *
- * Gateway credentials are applied per thread through `model_providers` and `modelProvider`.
- * Every thread runs in the one app-server, whatever its provider (Codex 0.168 and later).
- * Nothing is re-routed: each gateway's models are offered next to Codex's in every
- * session's `model` option, and a session moves to a gateway only when one of them is
- * selected. Global routing of Codex's OpenAI slot is upstream's `providers/set`.
+ * Each gateway's models are offered next to Codex's in every session's `model` option. A thread
+ * never changes provider: the model identifier names the gateway, and the Responses proxy sends
+ * each request to the gateway its model names, with that gateway's credential.
+ * Global routing of Codex's OpenAI slot is upstream's `providers/set`.
  */
 export class ProviderRouting {
     private gateways = new Map<string, Gateway>();
@@ -101,12 +100,6 @@ export class ProviderRouting {
 
     gateway(id: string | null): Gateway | null {
         return id === null ? null : (this.gateways.get(id) ?? null);
-    }
-
-    private requireGateway(id: string): Gateway {
-        const gateway = this.gateways.get(id);
-        if (gateway === undefined) throw acp.RequestError.invalidParams({gatewayId: id}, `Gateway "${id}" is not registered`);
-        return gateway;
     }
 
     hasGateway(id: string | null): boolean {
@@ -191,7 +184,7 @@ export class ProviderRouting {
             models: hints.models,
             model: hints.model,
             bearerToken: hints.bearerToken,
-            config: hints.config,
+            modelCatalog: hints.modelCatalog,
             catalogEntries: hints.catalogEntries,
             webSearch: hints.webSearch,
         });
@@ -229,12 +222,9 @@ export class ProviderRouting {
             }));
     }
 
-    /** Convert a persisted Codex model/provider pair into the public catalog selection. */
-    selectionId(modelId: string | null, provider: string | null): string | null {
-        if (modelId === null) return modelId;
-        if (modelId.startsWith("native:")) return decodeURIComponent(modelId.slice("native:".length));
-        if (modelId.startsWith("gateway:") || !this.hasGateways) return modelId;
-        return this.hasGateway(provider) ? gatewayModelId(provider!, modelId) : modelId;
+    /** Convert a persisted Codex model into the public catalog selection. */
+    selectionId(modelId: string | null): string | null {
+        return modelId?.startsWith("native:") ? decodeURIComponent(modelId.slice("native:".length)) : modelId;
     }
 
     nativeModel(selection: string, catalog = this.hasGateways): string {
@@ -259,12 +249,19 @@ export class ProviderRouting {
             gateway.models.map(model => ({
                 id: gatewayModelId(gateway.id, model.id),
                 upstream: model.id,
-                ...(typeof gateway.config["model_catalog_json"] === "string" ? {catalog: gateway.config["model_catalog_json"]} : {}),
+                ...(gateway.modelCatalog !== null ? {catalog: gateway.modelCatalog} : {}),
             })),
         );
     }
 
-    /** Unknown gateway IDs must never fall through to native billing. */
+    /**
+     * Identifies the model catalog a thread loads. A thread serves every model of the catalog it
+     * loaded, whichever gateway the model belongs to; it reloads only to take another catalog.
+     */
+    catalogKey(): string | null {
+        return this.hasGateways ? JSON.stringify(this.modelAliases()) : null;
+    }
+
     /** Whether a model selection can be routed: any native model, or a gateway model that is still configured. */
     offers(selectionId: string): boolean {
         const gateway = this.gatewayFor(selectionId);
@@ -290,68 +287,14 @@ export class ProviderRouting {
         else this.gateways.delete(id);
     }
 
-    /** Base thread config; with a gateway's overrides and `model_providers` entry when the thread runs on it. */
-    threadConfig(gatewayId: string | null): JsonObject {
-        if (gatewayId === null) return this.baseConfig;
-        return this.applyGateway(this.baseConfig, this.requireGateway(gatewayId));
-    }
-
-    /**
-     * Moves a live thread's config (which also carries per-session keys such as
-     * `projects`) onto a gateway or back to native.
-     */
-    routeConfig(config: JsonObject, gatewayId: string | null): JsonObject {
-        return this.rebind(config, this, gatewayId);
-    }
-
-    /**
-     * Top-level keys this routing adds on top of the base config. A later routing
-     * change restores or removes them from a live thread's config (`rebind`).
-     */
-    overrideKeys(): string[] {
-        const keys = new Set<string>();
-        for (const gateway of this.gateways.values()) for (const key of Object.keys(gateway.config)) keys.add(key);
-        return [...keys];
-    }
-
-    /**
-     * Re-targets a live thread's config (which also carries per-session keys such as
-     * `projects`) from `previous` routing to this one: every previous gateway's override
-     * keys fall back to the base config, then the target gateway is applied.
-     */
-    rebind(config: JsonObject, previous: ProviderRouting, gatewayId: string | null): JsonObject {
-        const next: JsonObject = {...config};
-        for (const key of previous.overrideKeys()) {
-            if (key in this.baseConfig) next[key] = this.baseConfig[key]!;
-            else delete next[key];
-        }
-        // Only the target gateway's entry may remain: a thread moved between gateways must not
-        // keep the previous one's `model_providers` entry (and its bearer token) in its config.
-        delete next["model_providers"];
-        if (isRecord(this.baseConfig["model_providers"])) next["model_providers"] = this.baseConfig["model_providers"];
-        if (gatewayId === null) return next;
-        return this.applyGateway(next, this.requireGateway(gatewayId));
-    }
-
-    private applyGateway(config: JsonObject, gateway: Gateway): JsonObject {
-        const existing = isRecord(config["model_providers"]) ? config["model_providers"] : {};
-        const entry: JsonObject = {
-            name: gateway.name,
-            base_url: gateway.baseUrl,
-            // Codex 0.153 dropped chat completions; the Responses API is the only wire protocol left.
-            wire_api: "responses",
-            http_headers: {
-                "X-Client-Feature-ID": "codex",
-                ...gateway.headers,
-            },
-        };
-        // How DeepSeek's official Codex integration passes the key; Codex adds the Authorization header itself.
-        if (gateway.bearerToken !== null) entry["experimental_bearer_token"] = gateway.bearerToken;
-        return {
-            ...config,
-            ...gateway.config,
-            model_providers: {...existing, [gateway.id]: entry},
-        };
+    /** How a request reaches a gateway: asked for every request, so the answer is the gateway as registered now. */
+    route(id: string): {apiType: "openai" | "anthropic"; baseUrl: string; headers: Record<string, string>; webSearch: boolean} | null {
+        const gateway = this.gateways.get(id);
+        if (gateway === undefined) return null;
+        const headers: Record<string, string> = {"x-client-feature-id": "codex"};
+        for (const [name, value] of Object.entries(gateway.headers)) headers[name.toLowerCase()] = value;
+        if (gateway.bearerToken !== null) headers["authorization"] = `Bearer ${gateway.bearerToken}`;
+        return {apiType: gateway.apiType, baseUrl: gateway.baseUrl, headers, webSearch: gateway.webSearch};
     }
 
     /**
@@ -388,9 +331,9 @@ export class ProviderRouting {
 /**
  * Hints ACP does not standardize yet. `_meta.alwith.{model, models}` is what ALwith
  * Desktop sends with `providers/set`; `_meta.codex.name` labels the provider,
- * `_meta.codex.bearerToken` is the key Codex sends itself, and `_meta.codex.config` is
- * extra top-level thread config (`model_catalog_json`, `web_search`, …) that only
- * applies while this gateway is active.
+ * `_meta.codex.bearerToken` is the gateway's key, and `_meta.codex.modelCatalog` is the
+ * Codex model catalog file that describes the gateway's models. A gateway carries no thread
+ * configuration: whatever a model needs is declared in its catalog entry.
  */
 function readHints(meta: unknown): {
     id: string;
@@ -398,7 +341,7 @@ function readHints(meta: unknown): {
     model: string | null;
     name: string;
     bearerToken: string | null;
-    config: JsonObject;
+    modelCatalog: string | null;
     catalogEntries: Map<string, CatalogEntry>;
     webSearch: boolean;
 } {
@@ -434,21 +377,9 @@ function readHints(meta: unknown): {
     if (typeof name !== "string" || name.length === 0)
         throw acp.RequestError.invalidParams({name}, "providers/set needs _meta.codex.name: the gateway's display name");
     const bearerToken = typeof codex["bearerToken"] === "string" && codex["bearerToken"].length > 0 ? codex["bearerToken"] : null;
-    const rawConfig = codex["config"];
-    if (rawConfig !== undefined && !isRecord(rawConfig)) {
-        throw acp.RequestError.invalidParams({config: rawConfig}, "_meta.codex.config must be an object of top-level Codex config keys");
-    }
-    const config: JsonObject = {};
-    if (isRecord(rawConfig)) {
-        for (const [key, value] of Object.entries(rawConfig)) {
-            if (key === "model_providers")
-                throw acp.RequestError.invalidParams(
-                    {config: rawConfig},
-                    "_meta.codex.config cannot set model_providers; that entry is derived from baseUrl and headers",
-                );
-            config[key] = value as JsonObject[string];
-        }
-    }
+    const modelCatalog = codex["modelCatalog"] ?? null;
+    if (modelCatalog !== null && (typeof modelCatalog !== "string" || modelCatalog.length === 0))
+        throw acp.RequestError.invalidParams({modelCatalog}, "_meta.codex.modelCatalog must be the path of a Codex model catalog file");
     if (models.length === 0) {
         throw acp.RequestError.invalidParams(
             undefined,
@@ -458,15 +389,14 @@ function readHints(meta: unknown): {
     const webSearch = alwith["webSearch"];
     if (webSearch !== undefined && webSearch !== "deepseek")
         throw acp.RequestError.invalidParams({webSearch}, '_meta.alwith.webSearch names the search endpoints a gateway serves; only "deepseek" exists');
-    const catalogPath = config["model_catalog_json"];
-    const catalogEntries = typeof catalogPath === "string" ? readCatalogFile(catalogPath) : new Map<string, CatalogEntry>();
+    const catalogEntries = modelCatalog !== null ? readCatalogFile(modelCatalog) : new Map<string, CatalogEntry>();
     return {
         id,
         models,
         model,
         name,
         bearerToken,
-        config,
+        modelCatalog,
         catalogEntries,
         webSearch: webSearch === "deepseek",
     };
@@ -499,19 +429,19 @@ function readCatalogFile(catalogPath: string): Map<string, CatalogEntry> {
         parsed = JSON.parse(readFileSync(resolved, "utf8"));
     } catch (error) {
         throw acp.RequestError.invalidParams(
-            {model_catalog_json: catalogPath},
-            `model_catalog_json could not be read as JSON: ${error instanceof Error ? error.message : String(error)}`,
+            {modelCatalog: catalogPath},
+            `_meta.codex.modelCatalog could not be read as JSON: ${error instanceof Error ? error.message : String(error)}`,
         );
     }
     const models = isRecord(parsed) && Array.isArray(parsed["models"]) ? parsed["models"] : null;
     if (models === null)
         throw acp.RequestError.invalidParams(
-            {model_catalog_json: catalogPath},
-            "model_catalog_json must be {models: [...]} as Codex expects",
+            {modelCatalog: catalogPath},
+            "_meta.codex.modelCatalog must be {models: [...]} as Codex expects",
         );
     const entries = new Map<string, CatalogEntry>();
     const invalid = (index: number, reason: string) =>
-        acp.RequestError.invalidParams({model_catalog_json: catalogPath, index}, `model_catalog_json entry ${index} ${reason}`);
+        acp.RequestError.invalidParams({modelCatalog: catalogPath, index}, `_meta.codex.modelCatalog entry ${index} ${reason}`);
     for (const [index, entry] of models.entries()) {
         if (!isRecord(entry) || typeof entry["slug"] !== "string") throw invalid(index, "needs a string slug");
         const levels = entry["supported_reasoning_levels"];
@@ -547,7 +477,7 @@ function gatewayModel(model: GatewayModel, template: Model | undefined, entry: C
     if (entry === undefined && template === undefined)
         throw acp.RequestError.invalidParams(
             {model: model.id},
-            `Gateway model "${model.id}" is neither in the gateway's model_catalog_json nor a Codex model`,
+            `Gateway model "${model.id}" is neither in the gateway's model catalog nor a Codex model`,
         );
     // Mirrors Codex's ModelInfo -> ModelPreset conversion for catalog entries.
     const efforts = entry ? entry.efforts : template!.supportedReasoningEfforts;

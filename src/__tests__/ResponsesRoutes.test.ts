@@ -56,7 +56,7 @@ it("routes external endpoints through compatibility without changing credentials
         readAccount: vi.fn(),
     };
     const output = await routes.config(config, "kimi", context);
-    expect(route).toHaveBeenCalledExactlyOnceWith("https://api.example/v1", undefined, false);
+    expect(route).toHaveBeenCalledExactlyOnceWith("https://api.example/v1");
     expect(output).toEqual({
         model_providers: {
             ...config.model_providers,
@@ -71,123 +71,41 @@ it("routes external endpoints through compatibility without changing credentials
     routes.close();
 });
 
-it("moves a gateway route onto the retained native provider without retaining source credentials", async () => {
-    vi.spyOn(ResponsesProxy.prototype, "route").mockResolvedValue("http://127.0.0.1/target");
+it("serves a gateway by its protocol, with the endpoint and credential it has when a request arrives", async () => {
+    const route = vi.spyOn(ResponsesProxy.prototype, "route").mockImplementation(async upstream => `local:${String(upstream)}`);
+    const resolvers: Array<(gateway: string) => Promise<string>> = [];
+    vi.spyOn(ResponsesProxy.prototype, "routeGateways").mockImplementation(resolve => void resolvers.push(resolve));
     const routes = new ResponsesRoutes();
     try {
-        const result = await routes.config(
-            {
-                model_providers: {
-                    deepseek: {
-                        name: "DeepSeek",
-                        base_url: "https://deepseek.example/v1",
-                        experimental_bearer_token: "target-key",
-                    },
-                },
-            },
-            "deepseek",
-            {cwd: "/workspace", readConfig: vi.fn(), readAccount: vi.fn()},
-            "litellm",
+        let key = "first-key";
+        routes.gateways(id =>
+            id === "deepseek"
+                ? {apiType: "openai", baseUrl: "https://deepseek.example/v1", headers: {authorization: `Bearer ${key}`}, webSearch: true}
+                : id === "claude"
+                  ? {apiType: "anthropic", baseUrl: "https://claude.example", headers: {authorization: "Bearer claude-key"}, webSearch: false}
+                  : null,
         );
-        expect(result["model_providers"]).toEqual({
-            litellm: {
-                name: "DeepSeek",
-                base_url: "http://127.0.0.1/target",
-                experimental_bearer_token: "target-key",
-                requires_openai_auth: false,
-            },
-        });
+        // Every route hands over, whichever upstream it serves itself.
+        expect(resolvers).toHaveLength(3);
+        expect(await resolvers[0]!("deepseek")).toBe("local:https://deepseek.example/v1");
+        expect(route).toHaveBeenLastCalledWith("https://deepseek.example/v1", {authorization: "Bearer first-key"}, true);
+        key = "rotated-key";
+        await resolvers[0]!("deepseek");
+        expect(route).toHaveBeenLastCalledWith("https://deepseek.example/v1", {authorization: "Bearer rotated-key"}, true);
+        await resolvers[0]!("claude");
+        expect(route.mock.contexts.at(-1)).not.toBe(route.mock.contexts.at(-2));
+        await expect(resolvers[0]!("removed")).rejects.toThrow('The provider connection "removed" of this model is no longer configured');
     } finally {
         routes.close();
     }
 });
 
-it("routes a gateway through the reserved openai transport without overriding its definition", async () => {
-    const route = vi.spyOn(ResponsesProxy.prototype, "route").mockResolvedValue("http://127.0.0.1/gateway");
+it("keeps a thread on the provider Codex runs on, whichever gateway its model names", async () => {
+    vi.spyOn(ResponsesProxy.prototype, "route").mockResolvedValue("http://127.0.0.1/native");
     const routes = new ResponsesRoutes();
     try {
-        const output = await routes.config(
-            {
-                model_providers: {
-                    deepseek: {
-                        name: "DeepSeek",
-                        base_url: "https://gateway.test/v1",
-                        experimental_bearer_token: "target-key",
-                    },
-                },
-            },
-            "deepseek",
-            {cwd: "/workspace", readConfig: vi.fn(), readAccount: vi.fn()},
-            "openai",
-        );
-        expect(output).toEqual({
-            model_providers: {},
-            openai_base_url: "http://127.0.0.1/gateway",
-        });
-        expect(route).toHaveBeenCalledWith("https://gateway.test/v1", {
-            authorization: "Bearer target-key",
-        }, false);
-    } finally {
-        routes.close();
-    }
-});
-
-it("preserves provider environment authentication when a native custom provider uses an openai history", async () => {
-    vi.stubEnv("PROVIDER_REVIEW_KEY", "provider-key");
-    vi.stubEnv("PROVIDER_REVIEW_ORG", "provider-org");
-    const route = vi.spyOn(ResponsesProxy.prototype, "route").mockResolvedValue("http://127.0.0.1/provider");
-    const routes = new ResponsesRoutes();
-    try {
-        await routes.config(
-            {
-                model_providers: {
-                    corp: {
-                        name: "Corp",
-                        base_url: "https://corp.example/v1",
-                        env_key: "PROVIDER_REVIEW_KEY",
-                        env_http_headers: {"x-org": "PROVIDER_REVIEW_ORG"},
-                    },
-                },
-            },
-            "corp",
-            {cwd: "/workspace", readConfig: vi.fn(), readAccount: vi.fn()},
-            "openai",
-        );
-        expect(route).toHaveBeenCalledWith("https://corp.example/v1", {
-            authorization: "Bearer provider-key",
-            "x-org": "provider-org",
-        }, false);
-    } finally {
-        routes.close();
-    }
-});
-
-it("rejects a missing provider key before opening an upstream route", async () => {
-    vi.stubEnv("PROVIDER_REVIEW_KEY", "");
-    const route = vi.spyOn(ResponsesProxy.prototype, "route");
-    const routes = new ResponsesRoutes();
-    try {
-        await expect(
-            routes.config(
-                {
-                    model_providers: {
-                        corp: {
-                            name: "Corp",
-                            base_url: "https://corp.example/v1",
-                            env_key: "PROVIDER_REVIEW_KEY",
-                        },
-                    },
-                },
-                "corp",
-                {
-                    cwd: "/workspace",
-                    readConfig: vi.fn(),
-                    readAccount: vi.fn(),
-                },
-                "openai",
-            ),
-        ).rejects.toThrow("PROVIDER_REVIEW_KEY");
-        expect(route).not.toHaveBeenCalled();
+        const output = await routes.config({}, "openai", {cwd: "/workspace", readConfig: vi.fn(), readAccount: vi.fn()});
+        expect(output).toEqual({openai_base_url: "http://127.0.0.1/native"});
     } finally {
         routes.close();
     }
