@@ -833,6 +833,15 @@ describe("a request whose model names a gateway", () => {
         const [, rejected] = (await once(again, "unexpected-response")) as [unknown, {statusCode: number}];
         expect(rejected.statusCode).toBe(401);
         expect(takeMoveToHttp("thread-with-lapsed-account")).toBe(false);
+
+        // The thread moves to the gateway's model: its connection is accepted again and the upstream is not asked.
+        const moved = new WebSocket(`${route}/responses`, {headers});
+        cleanup.push(() => moved.terminate());
+        await once(moved, "open");
+        const answered = once(moved, "message");
+        moved.send(JSON.stringify({type: "response.create", model: "gateway:first:model", input: [message]}));
+        expect(JSON.parse(rawText((await answered)[0] as RawData))).toEqual({type: "response.completed", response: {id: "", usage: null}});
+        expect(handshakes).toBe(2);
     });
 
     it("refuses a websocket that carries no account, and knows that turn's move to HTTP as its own", async () => {

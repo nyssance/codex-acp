@@ -39,15 +39,16 @@ function moveToHttp(request: IncomingMessage): void {
 }
 
 /**
- * Threads whose upstream refused the connection opened for a request on an accepted WebSocket. Until
- * the upstream accepts one, the thread's handshakes are the upstream's to answer, so Codex receives the
- * status and headers its sign-in recovery, rate limits and HTTP fallback act on.
+ * Threads whose upstream refused the connection opened for a request on an accepted WebSocket. The
+ * thread's next handshake is the upstream's to answer, so Codex receives the status and headers its
+ * sign-in recovery, rate limits and HTTP fallback act on. Only that one: the handshake after it is
+ * accepted again, because the thread may have moved to a gateway's model by then.
  */
 const refused = new Set<string>();
 
-function refusedThread(request: IncomingMessage): string | null {
+function takeRefusal(request: IncomingMessage): boolean {
     const thread = request.headers["x-client-request-id"];
-    return typeof thread === "string" && refused.has(thread) ? thread : null;
+    return typeof thread === "string" && refused.delete(thread);
 }
 
 /** True once for a thread whose move to HTTP was this proxy's routing, not a failure of the connection. */
@@ -259,7 +260,7 @@ export class ResponsesProxy {
                         this.destination === "native" &&
                         this.gateways !== null &&
                         target.pathname.endsWith("/responses") &&
-                        refusedThread(request) === null
+                        !takeRefusal(request)
                     ) {
                         this.acceptWebsocket(request, socket, head, target, diagnostic);
                         return;
@@ -948,8 +949,6 @@ export class ResponsesProxy {
                 return;
             }
             handedOff = true;
-            const thread = refusedThread(request);
-            if (thread !== null) refused.delete(thread);
             this.websocket.handleUpgrade(request, socket, head, downstream =>
                 this.forwardWebsocket(request, downstream, upstream, target.pathname.endsWith("/responses"), diagnostic),
             );
