@@ -28,12 +28,11 @@ on their initial and completed updates, including history replay. Clients can
 render these commands with their output visible instead of grouping them into
 model work disclosures. Other command sources keep their existing presentation.
 
-When a restored thread's approval policy, reviewer, or sandbox differs from the
-built-in presets, its mode is `custom` ("Custom permissions"). Both mode lists
-and config options include this current value. Sending `_meta.codex.mode: "custom"`
-on resume or fork preserves the thread's permissions without applying overrides.
-Selecting the current `custom` mode is a no-op; choosing a preset explicitly
-replaces it. Custom settings retain the complete sandbox policy for later turns.
+A restored thread keeps the permissions Codex resolves for it until a mode is
+selected; the mode shown is the built-in preset or profile they correspond to
+([permission-profiles.md](permission-profiles.md)). There is no `custom` mode.
+Sending `_meta.codex.mode: "custom"` on resume, load or fork is still accepted
+and applies no overrides, which is also what omitting the hint does.
 
 ## Model transport diagnostics
 

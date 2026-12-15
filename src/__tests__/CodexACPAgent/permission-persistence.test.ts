@@ -67,14 +67,3 @@ for (const protocol of [1, 2] as const) {
         });
     });
 }
-it.each(AgentMode.all())("restores persisted $id settings", mode => {
-    expect(AgentMode.fromThread(testThreadPermissions(mode))).toBe(mode);
-});
-it("keeps a named profile instead of replacing it with a preset", () => {
-    const mode = AgentMode.fromThread({
-        ...testThreadPermissions(),
-        activePermissionProfile: {id: "team"},
-    });
-    expect(mode.permissionProfileId).toBe("team");
-    expect(mode.id).toBe("permission-profile:team");
-});

@@ -1,9 +1,9 @@
-import {AgentMode} from "./AgentMode";
 import {readSessionLineage} from "./alwith/sessionLineage";
 import {hostThreadOptions} from "./alwith/hostSession";
 import {createHash} from "node:crypto";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
+import {AgentMode} from "./AgentMode";
 import type {SessionConfig} from "./CodexAcpClient";
 import type {CodexAppServerClient} from "./CodexAppServerClient";
 import type {ModeKind} from "./app-server/ModeKind";
@@ -39,6 +39,7 @@ export async function forkSession(
     additionalDirectories: string[],
     dependencies: SessionForkDependencies,
     instructions?: SessionInstructions,
+    sourceMode?: AgentMode,
 ): Promise<SessionMetadata> {
     await dependencies.refreshSkills(request.cwd, additionalDirectories);
     const lastTurnId = await resolveForkTurnId(request, dependencies);
@@ -54,6 +55,12 @@ export async function forkSession(
         deferGoalContinuation: true,
         config,
         cwd: request.cwd,
+        runtimeWorkspaceRoots: [request.cwd, ...additionalDirectories],
+        ...(sourceMode && {
+            permissions: sourceMode.codexProfileId,
+            approvalPolicy: sourceMode.approvalPolicy,
+            approvalsReviewer: sourceMode.approvalsReviewer,
+        }),
         ...(lastTurnId !== undefined && {lastTurnId}),
         modelProvider: await dependencies.getResumeModelProvider(),
         ...(dependencies.initialModel ? {model: dependencies.initialModel} : {}),
@@ -68,6 +75,12 @@ export async function forkSession(
     let models: Model[];
     let lineage: SessionMetadata["lineage"];
     try {
+        // Codex can replace a disallowed profile with the destination workspace's default.
+        const resolved = response.activePermissionProfile?.id;
+        if (sourceMode && (resolved ? resolved !== sourceMode.codexProfileId
+            : sourceMode === AgentMode.ReadOnly && response.sandbox?.type !== "readOnly")) {
+            throw RequestError.invalidRequest(undefined, "Codex could not keep the source session's permissions on the fork.");
+        }
         models = await dependencies.fetchAvailableModels();
         lineage = await readSessionLineage(dependencies.codexClient, response.thread);
     } catch (err) {
@@ -76,7 +89,6 @@ export async function forkSession(
     }
     return {
         sessionId: response.thread.id,
-        agentMode: AgentMode.fromThread(response),
         currentModelId: dependencies.createCurrentModelId(models, response.model, response.reasoningEffort),
         models,
         lineage,
@@ -85,7 +97,7 @@ export async function forkSession(
         currentServiceTier: response.serviceTier ?? null,
         additionalDirectories,
         skippedMcpServers,
-        activePermissionProfileId: response.activePermissionProfile?.id ?? null,
+        ...AgentMode.threadPermissions(response),
         rewindable: isRewindableThread(response.thread),
         rolloutPath: response.thread.path,
         ...permissionProfileMetadata,

@@ -1,4 +1,4 @@
-import type {AgentMode, ModeRequirements} from "./AgentMode";
+import type {ModeRequirements, RestoredPermissions} from "./AgentMode";
 import type {ModeKind} from "./app-server/ModeKind";
 import type {
     ApprovalsReviewer,
@@ -18,6 +18,7 @@ export type SessionOptionMetadata = {
     collaborationMode: ModeKind,
     currentServiceTier?: string | null,
     activePermissionProfileId?: string | null,
+    restoredPermissions?: RestoredPermissions,
     approvalPolicy?: AskForApproval,
     approvalsReviewer?: ApprovalsReviewer,
     permissionProfiles?: PermissionProfileSummary[],
@@ -27,7 +28,6 @@ export type SessionOptionMetadata = {
 
 export type SessionMetadata = SessionOptionMetadata & {
     sessionId: string,
-    agentMode?: AgentMode | undefined,
     readOnly?: boolean,
     lineage?: {
         projectId?: string | null,
@@ -35,9 +35,6 @@ export type SessionMetadata = SessionOptionMetadata & {
         forkedFromId: string | null,
         forkedAtTurnId?: string | null,
     },
-    permissionProfile?: string | null | undefined,
-    /** The thread's own reviewer; `approvalsReviewer` is the configured default for profile modes. */
-    threadApprovalsReviewer?: ApprovalsReviewer | undefined,
     modelProvider?: string | null,
     threadStatus?: ThreadStatus,
     additionalDirectories: string[],

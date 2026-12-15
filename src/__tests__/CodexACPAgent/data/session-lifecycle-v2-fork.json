@@ -205,6 +205,9 @@
           }
         },
         "cwd": "/workspace",
+        "runtimeWorkspaceRoots": [
+          "/workspace"
+        ],
         "modelProvider": "openai",
         "threadId": "thread-1"
       }
