@@ -150,6 +150,9 @@ export function inSessionTree(sessions: Record<string, Session>, rootId: string,
     return false;
 }
 
+/** Why a session is read without being attached; see {@link Session.readOnly}. */
+export type ReadOnlyReason = "activeWriter" | "modelProvider";
+
 export type Session = {
     /** Standard ACP child sessions are streamed by their parent, never independently opened. */
     subagent?: SubagentSession;
@@ -161,10 +164,11 @@ export type Session = {
     attached: boolean;
     restoring: boolean;
     /**
-     * Another Codex client holds the thread's writer lock; the transcript is shown from the
-     * read path and nothing can be sent (Codex's own TUI does the same).
+     * Why the transcript is shown from the read path and nothing can be sent, or `false`.
+     * `activeWriter`: another Codex client holds the thread's writer lock (Codex's own TUI does the same).
+     * `modelProvider`: the thread stays on a model provider that the agent does not run it on; a fork continues it.
      */
-    readOnly: boolean;
+    readOnly: ReadOnlyReason | false;
     error: TurnError | null;
     items: Item[];
     /** The `cursorId` of each session cursor that the agent announced: the positions that a fork can start at. */

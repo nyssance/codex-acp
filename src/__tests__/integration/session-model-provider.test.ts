@@ -4,7 +4,7 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {afterEach, expect, it} from "vitest";
 import {createSpawnedAgentFixture, type SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
-import {describeIntegration, expectNoUnscriptedModelRequests, sendPrompt, stopAll} from "./integration-fixture";
+import {agentText, describeIntegration, expectNoUnscriptedModelRequests, sendPrompt, stopAll} from "./integration-fixture";
 import {type MockResponsesServer, startMockResponsesServer, textResponse} from "./mock-responses-server";
 
 describeIntegration("integration: session model provider", () => {
@@ -64,6 +64,12 @@ describeIntegration("integration: session model provider", () => {
 
         await expect(`${JSON.stringify({mismatch, notConfigured}, null, 2)}\n`)
             .toMatchFileSnapshot("data/session-model-provider/resume-errors.json");
+        // A chat that cannot continue here continues as a fork on the current provider.
+        const fork = await agent.connection.request(acp.methods.agent.session.fork, {sessionId: gatewayChat, cwd, mcpServers: []});
+        expect(fork.sessionId).not.toBe(gatewayChat);
+        mock.enqueue(textResponse("Continued"));
+        await sendPrompt(agent, fork.sessionId, "Continue");
+        expect(agentText(agent, fork.sessionId)).toContain("Continued");
         await expect(resume(mockChat)).resolves.toBeDefined();
         expectNoUnscriptedModelRequests(mock);
     });
