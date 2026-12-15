@@ -787,6 +787,54 @@ describe("a request whose model names a gateway", () => {
         socket.close();
     });
 
+    it("answers a gateway's model while the account's upstream refuses the account, then lets the upstream answer the handshake", async () => {
+        // A signed-in account whose credential has lapsed: the upstream refuses every handshake.
+        let handshakes = 0;
+        const server = createServer();
+        server.on("upgrade", (_request, socket) => {
+            handshakes += 1;
+            socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 8\r\nConnection: close\r\n\r\nrejected");
+        });
+        const requests: Array<Record<string, unknown>> = [];
+        const gateway = createServer(async (request, response) => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of request) chunks.push(Buffer.from(chunk));
+            requests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+            response.writeHead(200, {"content-type": "text/event-stream"});
+            response.end('data: {"type":"response.completed","response":{"id":"resp-gateway","usage":null}}\n\ndata: [DONE]\n\n');
+        });
+        const gatewayUrl = await listen(gateway);
+        const external = new ResponsesProxy("external");
+        cleanup.push(() => external.close());
+        const native = proxy();
+        native.routeGateways(async () => external.route(`${gatewayUrl}/v1`, {authorization: "Bearer first-key"}));
+        const route = (await native.route(await listen(server))).replace("http:", "ws:");
+        const headers = {authorization: "Bearer lapsed-token", "x-client-request-id": "thread-with-lapsed-account"};
+
+        const socket = new WebSocket(`${route}/responses`, {headers});
+        cleanup.push(() => socket.terminate());
+        await once(socket, "open");
+        const received: Array<Record<string, unknown>> = [];
+        socket.on("message", data => received.push(JSON.parse(rawText(data))));
+        socket.send(JSON.stringify({type: "response.create", model: "gateway:first:model", input: [message]}));
+        await vi.waitFor(() => expect(received).toEqual([{type: "response.completed", response: {id: "", usage: null}}]));
+        expect(requests).toHaveLength(1);
+        // The gateway's turn never reached the account's upstream.
+        expect(handshakes).toBe(0);
+
+        // The account's own model needs the upstream. Its refusal ends the connection, and the thread's
+        // next handshake carries the upstream's status to Codex.
+        socket.send(JSON.stringify({type: "response.create", model: "native:gpt-own", input: [message]}));
+        const [code] = (await once(socket, "close")) as [number];
+        expect(code).toBe(1011);
+        expect(handshakes).toBe(1);
+        const again = new WebSocket(`${route}/responses`, {headers});
+        again.on("error", () => {});
+        const [, rejected] = (await once(again, "unexpected-response")) as [unknown, {statusCode: number}];
+        expect(rejected.statusCode).toBe(401);
+        expect(takeMoveToHttp("thread-with-lapsed-account")).toBe(false);
+    });
+
     it("refuses a websocket that carries no account, and knows that turn's move to HTTP as its own", async () => {
         const server = createServer();
         const sockets = new WebSocketServer({server});

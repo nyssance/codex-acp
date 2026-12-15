@@ -38,6 +38,18 @@ function moveToHttp(request: IncomingMessage): void {
     if (typeof thread === "string") movedToHttp.add(thread);
 }
 
+/**
+ * Threads whose upstream refused the connection opened for a request on an accepted WebSocket. Until
+ * the upstream accepts one, the thread's handshakes are the upstream's to answer, so Codex receives the
+ * status and headers its sign-in recovery, rate limits and HTTP fallback act on.
+ */
+const refused = new Set<string>();
+
+function refusedThread(request: IncomingMessage): string | null {
+    const thread = request.headers["x-client-request-id"];
+    return typeof thread === "string" && refused.has(thread) ? thread : null;
+}
+
 /** True once for a thread whose move to HTTP was this proxy's routing, not a failure of the connection. */
 export function takeMoveToHttp(threadId: string): boolean {
     return movedToHttp.delete(threadId);
@@ -239,6 +251,17 @@ export class ResponsesProxy {
                         diagnostic.forwarded(426);
                         diagnostic.end("completed");
                         socket.end("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                        return;
+                    }
+                    // A gateway's model never needs the account's upstream, so a turn's connection reaches it only
+                    // for a request that names one of its own models.
+                    if (
+                        this.destination === "native" &&
+                        this.gateways !== null &&
+                        target.pathname.endsWith("/responses") &&
+                        refusedThread(request) === null
+                    ) {
+                        this.acceptWebsocket(request, socket, head, target, diagnostic);
                         return;
                     }
                     this.upgradeWebsocket(request, socket, head, target, diagnostic);
@@ -776,7 +799,7 @@ export class ResponsesProxy {
         response.end(USAGE_LIMIT_BODY);
     }
 
-    private upgradeWebsocket(request: IncomingMessage, socket: Duplex, head: Buffer, target: URL, diagnostic: ProxyDiagnostics): void {
+    private connectUpstream(request: IncomingMessage, target: URL, diagnostic: ProxyDiagnostics): {upstream: WebSocket; native: boolean} {
         const native = this.nativeNetwork?.route(target, true, diagnostic.requestId);
         if (native) diagnostic.nativeNetwork();
         diagnostic.stage(native ? "connect_native" : "connect_upstream");
@@ -794,6 +817,75 @@ export class ResponsesProxy {
         });
         this.peers.add(upstream);
         upstream.once("close", () => this.peers.delete(upstream));
+        return {upstream, native: Boolean(native)};
+    }
+
+    /**
+     * Accepts the connection before any upstream exists. A gateway's model is answered from the gateway;
+     * the first request for one of the account's own models opens the account's upstream, which then
+     * carries the connection.
+     */
+    private acceptWebsocket(request: IncomingMessage, socket: Duplex, head: Buffer, target: URL, diagnostic: ProxyDiagnostics): void {
+        this.websocket.handleUpgrade(request, socket, head, downstream => {
+            this.peers.add(downstream);
+            const closed = (): void => void this.peers.delete(downstream);
+            downstream.once("close", closed);
+            downstream.on("error", () => downstream.terminate());
+            const receive = (data: RawData, binary: boolean): void => {
+                if (binary) {
+                    downstream.close(1003, "Expected a JSON text frame");
+                    return;
+                }
+                let gateway: string | null;
+                let create: Record<string, unknown> | null = null;
+                try {
+                    const text = messageBytes(data).toString("utf8");
+                    gateway = requestGateway(text);
+                    if (gateway !== null) create = JSON.parse(text) as Record<string, unknown>;
+                } catch {
+                    downstream.close(1007, "Invalid Responses JSON");
+                    return;
+                }
+                if (gateway !== null) {
+                    this.answerFromGateway(gateway, request, downstream, create!).catch(() => {
+                        // Codex sends the request again after a connection that ended without an answer.
+                        if (downstream.readyState === WebSocket.OPEN) downstream.close(1011, "The gateway disconnected");
+                    });
+                    return;
+                }
+                downstream.off("message", receive);
+                // Later frames wait for the upstream; this one is delivered to it first.
+                downstream.pause();
+                const {upstream} = this.connectUpstream(request, target, diagnostic);
+                downstream.once("close", () => upstream.terminate());
+                const refuse = (error: Error): void => {
+                    // An accepted connection cannot carry a handshake status, so the thread's next handshake does.
+                    const thread = request.headers["x-client-request-id"];
+                    if (typeof thread === "string") refused.add(thread);
+                    diagnostic.end("failed", error);
+                    upstream.terminate();
+                    downstream.resume();
+                    if (downstream.readyState === WebSocket.OPEN) downstream.close(1011, "Responses upstream refused the connection");
+                };
+                upstream.once("error", refuse);
+                upstream.once("unexpected-response", (_sent, incoming) => {
+                    incoming.resume();
+                    refuse(new Error(`Responses upstream answered the handshake with HTTP ${incoming.statusCode}`));
+                });
+                upstream.once("open", () => {
+                    upstream.off("error", refuse);
+                    downstream.off("close", closed);
+                    this.forwardWebsocket(request, downstream, upstream, true, diagnostic);
+                    downstream.emit("message", data, binary);
+                    downstream.resume();
+                });
+            };
+            downstream.on("message", receive);
+        });
+    }
+
+    private upgradeWebsocket(request: IncomingMessage, socket: Duplex, head: Buffer, target: URL, diagnostic: ProxyDiagnostics): void {
+        const {upstream, native} = this.connectUpstream(request, target, diagnostic);
         let handedOff = false;
         let rejected = false;
         socket.once("close", () => upstream.terminate());
@@ -856,6 +948,8 @@ export class ResponsesProxy {
                 return;
             }
             handedOff = true;
+            const thread = refusedThread(request);
+            if (thread !== null) refused.delete(thread);
             this.websocket.handleUpgrade(request, socket, head, downstream =>
                 this.forwardWebsocket(request, downstream, upstream, target.pathname.endsWith("/responses"), diagnostic),
             );
