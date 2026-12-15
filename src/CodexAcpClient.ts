@@ -116,7 +116,7 @@ import {
 } from "./GatewayModelDiscovery";
 import {findSupportedEffort, MODEL_CONFIG_ID} from "./ModelConfigOption";
 import {listGatewayModelsOfRevision, type ModelList, modelListModels, readModelList} from "./ModelList";
-import {type ProviderStartupConfig, configOverride, expandConfigTables, NO_PROVIDER_STARTUP_CONFIG, workspaceOptionReader} from "./CodexConfigOverride";
+import {type ProviderStartupConfig, configOverride, expandConfigTables, NO_PROVIDER_STARTUP_CONFIG, sessionWorkspaceConfig} from "./CodexConfigOverride";
 import {recordOrNull} from "./permissions/json";
 import {disableUnsupportedSkills, withoutUnsupportedSkills} from "./UnsupportedSkills";
 import {settledWithin} from "./StdUtils";
@@ -803,7 +803,7 @@ export class CodexAcpClient {
 
     async resumeSession(
         request: WithAcpMcpServers<acp.ResumeSessionRequest>,
-        onSubscribed?: () => void,
+        onSubscribed?: (status: Thread["status"]) => void,
         previousInstructions?: SessionInstructions,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadata> {
@@ -812,7 +812,7 @@ export class CodexAcpClient {
 
     private async resumeSessionWithRoute(
         request: WithAcpMcpServers<acp.ResumeSessionRequest>,
-        onSubscribed?: () => void,
+        onSubscribed?: (status: Thread["status"]) => void,
         previousInstructions?: SessionInstructions,
         live?: LiveSessionOptions,
     ): Promise<SessionMetadata> {
@@ -843,7 +843,7 @@ export class CodexAcpClient {
             request,
             previousInstructions,
         );
-        onSubscribed?.();
+        onSubscribed?.(response.thread.status);
         if (route.catalog) this.catalogSessions.set(response.thread.id, this.providerCatalog.catalogKey());
         const codexModels = await this.fetchAvailableModels();
         const currentModelId = this.createModelId(
@@ -945,7 +945,7 @@ export class CodexAcpClient {
 
     async loadSession(
         request: WithAcpMcpServers<acp.LoadSessionRequest>,
-        onSubscribed?: () => void,
+        onSubscribed?: (status: Thread["status"]) => void,
         previousInstructions?: SessionInstructions,
         replayMetadata = false,
         live?: LiveSessionOptions,
@@ -955,7 +955,7 @@ export class CodexAcpClient {
 
     private async loadSessionWithRoute(
         request: WithAcpMcpServers<acp.LoadSessionRequest>,
-        onSubscribed?: () => void,
+        onSubscribed?: (status: Thread["status"]) => void,
         previousInstructions?: SessionInstructions,
         replayMetadata = false,
         live?: LiveSessionOptions,
@@ -987,7 +987,7 @@ export class CodexAcpClient {
             request,
             previousInstructions,
         );
-        onSubscribed?.();
+        onSubscribed?.(response.thread.status);
         // Resume cursors bound durable history; later turns arrive through live events.
         // A null paginated cursor means there was no durable history at resume time.
         let thread: Thread = {...response.thread, turns: []};
@@ -1700,7 +1700,6 @@ export class CodexAcpClient {
         catalog = this.providerCatalog.hasGateways,
         nativeTools?: NativeToolSettings,
     ): Promise<SessionConfig> {
-        const sessionRoots = [projectPath, ...additionalDirectories];
         const activeProvider = this.gatewayConfig
             ? {
                 apiType: gatewayApiTypeFromConfig(this.gatewayConfig),
@@ -1722,9 +1721,6 @@ export class CodexAcpClient {
                 ),
             ),
             ...nativeToolsConfig(nativeTools),
-            projects: Object.fromEntries(sessionRoots.map(root => [root, {
-                trust_level: "trusted",
-            }])),
         };
         const transportConfig = await this.responsesRoutes.config(
             mergedConfig,
@@ -1740,8 +1736,11 @@ export class CodexAcpClient {
             },
             catalog ? this.providerCatalog.modelAliases() : undefined,
         );
-        const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(transportConfig, additionalDirectories);
-        const {effectiveConfig, permissionProfileMetadata} = await this.readWorkspaceConfig(projectPath, additionalDirectories);
+        const {effectiveConfig, projects, permissionProfileMetadata} = await this.readWorkspaceConfig(projectPath, additionalDirectories);
+        const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(
+            projects ? {...transportConfig, projects} : transportConfig,
+            additionalDirectories,
+        );
         if (mcpServers.length === 0) {
             return {config: configWithWorkspaceRoots, skippedMcpServers: [], ...permissionProfileMetadata};
         }
@@ -1805,8 +1804,10 @@ export class CodexAcpClient {
             this.fetchPermissionProfiles(projectPath),
             this.readModeRequirements(),
         ]);
-        const effectiveConfig = await this.codexClient.configRead({includeLayers: true, cwd: projectPath});
-        const readOption = workspaceOptionReader(effectiveConfig, [projectPath, ...additionalDirectories], expandConfigTables(this.config, "features"));
+        const response = await this.codexClient.configRead({includeLayers: true, cwd: projectPath});
+        const {effectiveConfig, projects, readOption} = sessionWorkspaceConfig(
+            response, projectPath, additionalDirectories, expandConfigTables(this.config, "features"),
+        );
         // A layer's sandbox_mode selects legacy permissions and supersedes a lower layer's named profile.
         const defaultPermissionProfileId = readOption(config => {
             if (typeof config["default_permissions"] === "string") return config["default_permissions"];
@@ -1821,7 +1822,7 @@ export class CodexAcpClient {
             ...(effectiveConfig?.config?.approval_policy != null && {approvalPolicy: effectiveConfig.config.approval_policy}),
             ...(effectiveConfig?.config?.approvals_reviewer != null && {approvalsReviewer: effectiveConfig.config.approvals_reviewer}),
         };
-        return {effectiveConfig, readOption, permissionProfileMetadata};
+        return {effectiveConfig, projects, readOption, permissionProfileMetadata};
     }
 
     private async readModeRequirements(): Promise<ModeRequirements | null> {
@@ -2007,7 +2008,7 @@ export class CodexAcpClient {
         }
     }
 
-    private enqueueSessionNotification(sessionId: string, operation: () => void | Promise<void>): void {
+    enqueueSessionNotification(sessionId: string, operation: () => void | Promise<void>): void {
         const run = async () => {
             try {
                 await operation();

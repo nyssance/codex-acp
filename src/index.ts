@@ -11,7 +11,7 @@ import {logger} from "./Logger";
 import {appServerStartup, CodexAppServerSupervisor} from "./app-server-recovery/CodexAppServerSupervisor";
 import {runLoginCommand} from "./login";
 import {runCodexCli} from "./CodexCli";
-import {prepareCodexHookConfig} from "./CodexHookConfig";
+import {prepareCodexStartupConfig} from "./CodexConfigOverride";
 import {createAcpAgentRouter} from "./AcpAgentRouter";
 import type {AcpClientConnection, AcpV2Connection} from "./ACPSessionConnection";
 import type {McpOverAcpToHttp} from "./McpServerConfig";
@@ -47,7 +47,7 @@ function startAcpServer() {
     const authRequestString = process.env["DEFAULT_AUTH_REQUEST"];
     const modelProvider = process.env["MODEL_PROVIDER"];
     const config = configString ? JSON.parse(configString) : undefined;
-    const hookConfig = prepareCodexHookConfig(config);
+    const {sessionConfig, appServerStartupArgs} = prepareCodexStartupConfig(config);
     const parsedAuthRequest = authRequestString ? JSON.parse(authRequestString) : undefined;
     const defaultAuthRequest = parsedAuthRequest && isCodexAuthRequest(parsedAuthRequest) ? parsedAuthRequest : undefined;
 
@@ -62,8 +62,8 @@ function startAcpServer() {
     });
 
     const startupState = {
-        appServerStartupArgs: hookConfig.appServerStartupArgs,
-        providerStartupConfig: providerStartupConfig(modelProvider ?? null, hookConfig.sessionConfig ?? {}, null),
+        appServerStartupArgs,
+        providerStartupConfig: providerStartupConfig(modelProvider ?? null, sessionConfig ?? {}, null),
     };
     const startup = appServerStartup(startupState);
     const spawn = (path: string | undefined, args: string[], env: Record<string, string>) =>
@@ -72,7 +72,7 @@ function startAcpServer() {
         // The supervisor disposes the connection itself, after the last output of the process was read.
         connection: spawn(codexPath, startup.args, startup.env),
         codexPath,
-        config: hookConfig.sessionConfig,
+        config: sessionConfig,
         ...startupState,
         modelProvider,
         stderr: "",
@@ -89,7 +89,7 @@ function startAcpServer() {
 
     function createAgent(connection: AcpClientConnection | AcpV2Connection, toHttp: McpOverAcpToHttp): CodexAcpServer {
         const appServerClient = new CodexAppServerClient(codexProcessState.connection.connection);
-        const codexClient = new CodexAcpClient(appServerClient, hookConfig.sessionConfig, modelProvider, toHttp);
+        const codexClient = new CodexAcpClient(appServerClient, sessionConfig, modelProvider, toHttp);
         process.stdin.once("close", () => codexClient.closeTransports());
         return new CodexAcpServer(
             connection,

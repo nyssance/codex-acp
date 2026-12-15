@@ -41,6 +41,18 @@ The adapter announces it, anchored `after` the last entity that the client holds
 
 It announces none when the client got no entity since the last end cursor, such as after a v1 turn without output: nothing places the new end. A `_session/read` gets none either.
 
+## The end of the session
+
+The end cursor `after:<turnId>` lies after the newest turn that ended. A fork at it contains every turn up to and including that turn, also when later turns ran or run.
+
+The adapter announces it, anchored `after` the last entity that the client holds:
+
+- when a prompt ends: before the `session/prompt` response on v1, and before the `idle` state on v2;
+- on v2, when a turn that Codex started itself ends, before its `idle` state;
+- at the end of a replay.
+
+It announces none when the client got no entity since the last end cursor, such as after a v1 turn without output: nothing places the new end. A `_session/read` gets none either.
+
 ## Fork at a cursor
 
 `session/fork` takes the `cursorId` of the standard request. The fork contains every turn before the turn of a `before:` cursor, and every turn up to and including the turn of an `after:` cursor.

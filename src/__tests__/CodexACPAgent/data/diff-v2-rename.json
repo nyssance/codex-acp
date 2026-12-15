@@ -23,6 +23,14 @@
         "type": "diff"
       }
     ],
+    "locations": [
+      {
+        "path": "/workspace/renamed-old.ts"
+      },
+      {
+        "path": "/workspace/renamed-new.ts"
+      }
+    ],
     "_meta": {
       "codex": {
         "turnId": "turn-1"

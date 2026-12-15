@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {describe, expect, it, vi} from "vitest";
 import {CodexAppServerClient} from "../../../CodexAppServerClient";
-import {prepareCodexHookConfig} from "../../../CodexHookConfig";
+import {prepareCodexStartupConfig} from "../../../CodexConfigOverride";
 import {CODEX_HOOKS_LIST_METHOD, CODEX_HOOKS_TRUST_METHOD, listCodexHooks, trustCodexHooks} from "../../../CodexHookTrust";
 import {startCodexConnection} from "../../../CodexJsonRpcConnection";
 import type {HookMetadata} from "../../../app-server/v2/HookMetadata";
@@ -17,7 +17,10 @@ const testRuntime = process.platform === "win32" ? `"${process.execPath}"` : `'$
 const hasLiveApiKey = Boolean(process.env["CODEX_API_KEY"] || process.env["OPENAI_API_KEY"]);
 
 describe.skipIf(process.env["RUN_E2E_TESTS"] !== "true")("ACP hook review", () => {
-    it("fails initialize with the Codex error when hook config is invalid", async () => {
+    it.each([
+        {name: "hooks", config: {hooks: {SessionStart: "invalid"}}, error: /Codex process has exited[\s\S]*hooks/},
+        {name: "project trust", config: {projects: {"/work/project": {trust_level: "invalid"}}}, error: /Codex process has exited[\s\S]*trust_level/},
+    ])("fails initialize with the Codex error when $name is invalid", async ({config, error}) => {
         let failure: unknown;
         const fixture = await createSpawnedAgentFixture(async connection => {
             failure = await connection.request(acp.methods.agent.initialize, {
@@ -26,10 +29,10 @@ describe.skipIf(process.env["RUN_E2E_TESTS"] !== "true")("ACP hook review", () =
                 clientInfo: {name: "hook-config-test", version: "1"},
             }).catch(error => error);
         }, {
-            CODEX_CONFIG: JSON.stringify({hooks: {SessionStart: "invalid"}}),
+            CODEX_CONFIG: JSON.stringify(config),
         });
         try {
-            expect((failure as Error).message).toMatch(/Codex process has exited[\s\S]*hooks/);
+            expect((failure as Error).message).toMatch(error);
         } finally {
             await fixture.dispose();
         }
@@ -39,7 +42,7 @@ describe.skipIf(process.env["RUN_E2E_TESTS"] !== "true")("ACP hook review", () =
         const home = await mkdtemp(join(tmpdir(), "codex-hook-test-"));
         await writeFile(join(home, "config.toml"),
             '[hooks]\nPostToolUse = [{matcher = "Bash", hooks = [{type = "command", command = "echo user"}]}]\n');
-        const config = prepareCodexHookConfig({
+        const config = prepareCodexStartupConfig({
             hooks: {PostToolUse: [{matcher: "Bash", hooks: [{type: "command", command: "echo ready"}]}]},
         });
         const connection = startCodexConnection(undefined, {...process.env, CODEX_HOME: home}, config.appServerStartupArgs);

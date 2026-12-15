@@ -115,7 +115,7 @@ it("reads question messages and their answers from history", async () => {
     expect(answered!.updates).toContainEqual(
         expect.objectContaining({
             toolCallId: "async-question-reply:item-user",
-            title: "Answered questions",
+            title: "Which environment?",
             status: "completed",
             rawOutput: replies,
         }),
