@@ -260,7 +260,6 @@ export class AgentMode {
     ): {agentMode: AgentMode; restoredPermissions?: RestoredPermissions} {
         const predefinedAgentMode = process.env["INITIAL_AGENT_MODE"];
         const override = predefinedAgentMode && AgentMode.find(predefinedAgentMode, availableModes);
-        if (predefinedAgentMode && !override) throw new Error(`Unknown INITIAL_AGENT_MODE: ${predefinedAgentMode}`);
         if (override) return {agentMode: override};
 
         if (!restored) {

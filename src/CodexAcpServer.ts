@@ -1631,10 +1631,6 @@ export class CodexAcpServer {
     ): Promise<[SessionId, LegacySessionModelState, SessionModeState]> {
         validateInitialConfigOptions(request.configOptions);
         clientSystemPromptText(request.systemPrompt);
-        const modeHint = (request._meta?.["codex"] as {mode?: unknown} | undefined)?.mode;
-        const usesInitialMode = modeHint === undefined || (modeHint === "custom" && "sessionId" in request);
-        const hintedMode = !usesInitialMode && typeof modeHint === "string" ? AgentMode.find(modeHint) : null;
-        if (!usesInitialMode && !hintedMode) throw RequestError.invalidParams(undefined, "Unknown Codex session mode");
         const existingSessionRequest = request as WithAcpMcpServers<acp.ResumeSessionRequest> | WithAcpMcpServers<acp.ForkSessionRequest>;
         const previousInstructions = "sessionId" in request ? this.sessions.get(request.sessionId)?.instructions : undefined;
         const pendingTitle = operation === "resume" ? this.pendingTitleGenerator(existingSessionRequest.sessionId) : null;
@@ -1754,8 +1750,6 @@ export class CodexAcpServer {
             sessionId,
             ...(sessionMetadata.lineage ? {lineage: sessionMetadata.lineage} : {}),
             ...optionState,
-            // A new session starts in the mode its client asked for.
-            ...(operation === "new" && hintedMode ? {agentMode: hintedMode} : {}),
             currentTurnId: null,
             interruptTurnId: null,
             codexReportedRunningTurnId: null,

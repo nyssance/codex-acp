@@ -36,7 +36,6 @@ Upstream defines only `_codex/hooks/list`, `_codex/hooks/trust` and `_codex/sess
 | Session list | the upstream session index, enabled by `clientCapabilities._meta.alwith.capabilities: ["sessionIndex"]`; standard `session/list` rows with `archived` and `_meta.codex` lineage | `thread/list` through upstream `SessionIndexService` | module-chat sidebar |
 | Archive over v2 | `session/archive`, `session/unarchive`, the `session/list` `archived` filter. `session/set_title` is upstream's (#727) | `thread/archive`, `thread/unarchive` | module-chat |
 | Read-only view of a session another client writes | none in the adapter: `session/resume` fails with upstream's `thread_active_writer`. The browser client then reads the history with `_codex/session_history` and marks the session read-only and not attached (`CodexClient.recoverReplay`) | `thread/turns/list`, `thread/items/list` | module-chat, U |
-| Mode hint | `_meta.codex.mode` on `session/new` (a preset) and on resume, load and fork (a preset overrides the thread's permissions; `custom` is accepted and overrides nothing) (`src/alwith/hostSession.ts`) | thread settings | `src/client`, TV |
 | Gateway providers | `providers/set` and `providers/disable` with `mode: "catalog"`, and the per-session model option. Upstream has single-gateway `providers/set` and `providers/disable`; catalog mode is added next to them | none | U through `alwith-modules` `providers.rs` |
 | Anthropic Messages gateways | `providers/set` with `apiType: "anthropic"`; `baseUrl` is the Messages endpoint and `_meta.codex.bearerToken` its API key | none; Codex speaks Responses to the adapter's proxy, which translates with the pinned opencodex core (`src/alwith/codex/anthropicMessages.ts`) | module-chat provider catalog |
 | Web search on DeepSeek gateways | `providers/set` with `_meta.alwith.webSearch: "deepseek"`: the gateway serves DeepSeek's `POST /v1/tools/search` and `POST /v1/tools/fetch` under the same origin and credential | none; Codex's hosted `web_search` tool, run by the adapter's proxy | U, TV and Desktop through `alwith-modules` |
@@ -70,7 +69,6 @@ Each item changes how an upstream feature behaves. Where a wire contract exists,
 **Sessions**
 
 - **Permission mode persistence.** A permission-mode change is written to the thread with `thread/settings/update` before it is confirmed, so it persists without a turn. Upstream records it and sends it with the next `turn/start`.
-- **Unknown initial mode.** An unknown `INITIAL_AGENT_MODE` throws; upstream falls back to the default ([permission-profiles.md](permission-profiles.md)). Restored permissions are upstream's (#890).
 - **v2 fork replays history.** v2 `session/fork` replays the child's history before its response; upstream replays nothing.
 - **Cancelled session open.** Cancelling a v2 `session/new`, `session/resume` or `session/fork` (`-32800`) closes the session it already created (`runSessionOpen`). Upstream only stops waiting.
 - **Immediate thread unload.** Every app-server starts with `thread_unload_delay_secs=0`, so a provider change can release every detached writer. Upstream keeps Codex's default delay.

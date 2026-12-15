@@ -8,7 +8,7 @@ import type {NewSessionOptions} from "./protocol";
 // Moved out of ALwith U's `agent/client.ts` (2026-10-27 chat-layer extraction): the adapter owns
 // its extension protocol, so it ships the client that speaks it.
 import type * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {type Agent, isBooleanOption, isSelectOption, type ReadOnlyReason, type Session} from "./protocol";
+import {type Agent, isBooleanOption, type ReadOnlyReason, type Session} from "./protocol";
 import {type StateSetter} from "@alwith/api/client";
 import {
     type ClientOptions,
@@ -18,7 +18,6 @@ import {
     type ReplayPlan,
     type ReplayScope,
     SessionClient,
-    type SessionOperation,
     type SessionRequestOptions,
     type SessionSummary,
 } from "./protocol";
@@ -389,16 +388,6 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
     }
 
     // ── Session set-up dialect ──
-
-    /** Reopening or forking keeps the source's approval destination (`_meta.codex.mode`). */
-    protected override sessionMeta(operation: SessionOperation): Record<string, unknown> | undefined {
-        const sourceId = operation.kind === "resume" ? operation.sessionId : operation.kind === "fork" ? operation.sourceSessionId : null;
-        if (sourceId === null) return undefined;
-        const mode = this.sessions.sessions
-            .get(sourceId)
-            ?.configOptions.find(option => option.category === "mode" && isSelectOption(option));
-        return mode && isSelectOption(mode) ? {codex: {mode: mode.currentValue}} : undefined;
-    }
 
     protected override promptMeta(_id: string, options: PromptOptions): Record<string, unknown> | undefined {
         return mergeMeta({codex: {messageSentAt: Date.now()}}, options.meta);

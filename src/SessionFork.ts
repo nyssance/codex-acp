@@ -1,5 +1,4 @@
 import {readSessionLineage} from "./alwith/sessionLineage";
-import {hostThreadOptions} from "./alwith/hostSession";
 import {createHash} from "node:crypto";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
@@ -49,7 +48,6 @@ export async function forkSession(
         request.mcpServers ?? [],
     );
     const response = await dependencies.codexClient.threadFork({
-        ...hostThreadOptions(request._meta),
         excludeTurns: true,
         // Inherit Codex goal state without starting work before the client resumes the fork.
         deferGoalContinuation: true,

@@ -30,9 +30,8 @@ model work disclosures. Other command sources keep their existing presentation.
 
 A restored thread keeps the permissions Codex resolves for it until a mode is
 selected; the mode shown is the built-in preset or profile they correspond to
-([permission-profiles.md](permission-profiles.md)). There is no `custom` mode.
-Sending `_meta.codex.mode: "custom"` on resume, load or fork is still accepted
-and applies no overrides, which is also what omitting the hint does.
+([permission-profiles.md](permission-profiles.md)). A client that wants another
+mode sends it as the `mode` entry of the setup request's `configOptions`.
 
 ## Model transport diagnostics
 

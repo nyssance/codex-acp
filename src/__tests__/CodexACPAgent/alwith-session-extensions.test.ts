@@ -1,7 +1,6 @@
 import {afterEach, expect, it, vi} from "vitest";
 import {
     connectSession,
-    codexResponse,
     createThread,
     createTurn,
     turnStarted,
@@ -12,16 +11,6 @@ import {
 const clients: PromptSession[] = [];
 afterEach(() => {
     for (const client of clients.splice(0)) client.connection.close();
-});
-it("starts the native thread in the requested mode", async () => {
-    const start = vi.fn(async () => codexResponse("thread/start"));
-    const client = await connectSession(2, {
-        newSessionMeta: {codex: {mode: "read-only"}},
-        codexResponses: {"thread/start": start},
-    });
-    clients.push(client);
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({sandbox: "read-only"}));
-    expect(client.agent.getSessionState(sessionId).agentMode.id).toBe("read-only");
 });
 it("retries only the latest eligible failed turn without duplicating user input", async () => {
     const client = await connectSession();

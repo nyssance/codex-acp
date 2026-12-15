@@ -59,7 +59,7 @@ live(
             const params = {
                 cwd,
                 mcpServers: [],
-                _meta: {codex: {mode: "read-only"}},
+                configOptions: [{configId: "mode", type: "id" as const, value: "read-only"}],
             };
             const parent = await running.agent.newSessionV2(params);
             async function prompt(id: string, marker: string) {

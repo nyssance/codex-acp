@@ -18,7 +18,7 @@ New sessions select the active custom profile reported by Codex when available. 
 
 Loading, resuming or forking a session keeps the permissions Codex resolves for the thread. The picker shows the active custom profile or the corresponding built-in mode. A read-only sandbox stays `read-only`. Workspace access with a human reviewer is `workspace-write`, while automatic review is `agent`. Full access is `agent-full-access`. If the restored permissions cannot be represented by an available mode, setup fails with `-32600` rather than silently selecting a writable default.
 
-`INITIAL_AGENT_MODE` overrides the active profile when set to an available mode ID. An unavailable override is rejected with `Unknown INITIAL_AGENT_MODE`. Clients can explicitly select a different available mode in the setup request's `configOptions` or after opening the session.
+`INITIAL_AGENT_MODE` overrides the active profile when set to an available mode ID. Clients can explicitly select a different available mode in the setup request's `configOptions` or after opening the session.
 
 ## Managed requirements
 

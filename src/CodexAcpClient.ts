@@ -5,7 +5,6 @@ import {readSessionInputConfig, writeSessionInputConfig} from "./alwith/codex/se
 import {projectsFor} from "./projects/registry";
 import {readSessionLineage} from "./alwith/sessionLineage";
 import {replayEntriesOfTurn, withReplayTurnMetadata} from "./ReplayHistory";
-import {hostThreadOptions} from "./alwith/hostSession";
 import {ResponsesRoutes} from "./alwith/codex/responsesRoutes";
 import {ProviderRouting} from "./alwith/agent/providers";
 import {
@@ -817,7 +816,6 @@ export class CodexAcpClient {
         );
         const response = await this.resumeThreadWithInstructions(
             {
-                ...hostThreadOptions(request._meta),
                 excludeTurns: true,
                 config,
                 cwd: request.cwd,
@@ -1268,7 +1266,6 @@ export class CodexAcpClient {
         );
         const projectId = await projectsFor(this.codexClient).resolve(request.cwd, request._meta);
         const response = await this.codexClient.threadStart({
-            ...hostThreadOptions(request._meta, AgentMode.initialSelection(AgentMode.all()).agentMode),
             projectId,
             config: mergeSandboxWorkspaceWriteRoots(config, additionalDirectories),
             modelProvider: route.modelProvider,

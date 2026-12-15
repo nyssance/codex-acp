@@ -15,9 +15,6 @@
     {
       "method": "thread/start",
       "params": {
-        "approvalPolicy": "on-request",
-        "approvalsReviewer": "auto_review",
-        "sandbox": "workspace-write",
         "projectId": "test-project",
         "config": {
           "features": {
