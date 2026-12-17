@@ -155,37 +155,37 @@ describe("session notices", () => {
 
         await sendNotifications(fixture, [
             {
-                method: "item/started",
-                params: {
-                    threadId: sessionId,
-                    turnId,
-                    startedAtMs: 0,
-                    item: {
-                        model: null,
-                        reasoningEffort: null,
+            method: "item/started",
+            params: {
+                threadId: sessionId,
+                turnId,
+                startedAtMs: 0,
+                item: {
+                    model: null,
+                    reasoningEffort: null,
                         type: "subAgentActivity",
-                        id: "notice-child-activity",
-                        kind: "started",
-                        agentThreadId: childSessionId,
-                        agentPath: "/root/notice_child",
-                    },
+                    id: "notice-child-activity",
+                    kind: "started",
+                    agentThreadId: childSessionId,
+                    agentPath: "/root/notice_child",
                 },
             },
-            {
-                method: "thread/compacted",
-                params: {threadId: childSessionId, turnId: "child-turn"},
             },
             {
-                method: "warning",
-                params: {threadId: sessionId, message: "Root integration unavailable"},
+            method: "thread/compacted",
+            params: {threadId: childSessionId, turnId: "child-turn"},
             },
             {
-                method: "turn/completed",
-                params: {threadId: childSessionId, turn: {...createTurn("completed"), id: "child-turn"}},
+            method: "warning",
+            params: {threadId: sessionId, message: "Root integration unavailable"},
             },
             {
-                method: "warning",
-                params: {threadId: childSessionId, message: "Late child warning"},
+            method: "turn/completed",
+            params: {threadId: childSessionId, turn: {...createTurn("completed"), id: "child-turn"}},
+            },
+            {
+            method: "warning",
+            params: {threadId: childSessionId, message: "Late child warning"},
             },
         ]);
 

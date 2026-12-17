@@ -400,11 +400,11 @@ describe("session/list", () => {
         expect(response).toEqual({
             sessions: [
                 {
-                    sessionId: threadId,
-                    cwd: "/repo/project",
-                    title: "First message",
+                sessionId: threadId,
+                cwd: "/repo/project",
+                title: "First message",
                     _meta: {codex: {projectId: null, createdAt: "1970-01-01T00:01:40.000Z"}},
-                    updatedAt: "1970-01-01T00:03:20.000Z",
+                updatedAt: "1970-01-01T00:03:20.000Z",
                 },
             ],
             nextCursor: null,
@@ -891,7 +891,7 @@ describe("session/list", () => {
         await openLocalSession(fixture, threadId);
         const completed = (id: string) =>
             fixture.sendServerNotification({
-                method: "turn/completed",
+            method: "turn/completed",
                 params: {
                     threadId: id,
                     turn: {
@@ -907,7 +907,7 @@ describe("session/list", () => {
                         durationMs: 100000,
                     },
                 },
-            });
+        });
         const activities = async () => (await agent.listSessions({cwd: "/repo/project"})).sessions
             .map(session => (session._meta as any)?.jetbrains?.air?.lastTurnEndedAt ?? null);
         completed(threadId);

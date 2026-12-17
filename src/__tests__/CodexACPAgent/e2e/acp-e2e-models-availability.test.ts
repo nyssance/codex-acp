@@ -8,9 +8,9 @@ describeE2E("Models availability", () => {
     it(`default model is available`, async () => {
         const fixture = await createAuthenticatedFixture();
         try {
-            const session = await fixture.createSession();
-            const models = session.models?.availableModels?.map(m => m.modelId);
-            expect(models).toContain(DEFAULT_MODEL_ID.toString())
+        const session = await fixture.createSession();
+        const models = session.models?.availableModels?.map(m => m.modelId);
+        expect(models).toContain(DEFAULT_MODEL_ID.toString())
         } finally {
             await fixture.dispose();
         }

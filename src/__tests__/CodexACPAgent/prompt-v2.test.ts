@@ -168,8 +168,8 @@ describe('session/prompt over ACP v2', () => {
         for (const [index, [info, message, expectedText]] of (
             [
                 ["usageLimitExceeded", "You've hit your usage limit.", "You've hit your usage limit."],
-                // unauthorized routes through the ACP login flow instead of echoing the provider's text.
-                ["unauthorized", "Your access token could not be refreshed.", "Authentication required"],
+            // unauthorized routes through the ACP login flow instead of echoing the provider's text.
+            ["unauthorized", "Your access token could not be refreshed.", "Authentication required"],
             ] as const
         ).entries()) {
             const id = `turn-${index + 1}`;

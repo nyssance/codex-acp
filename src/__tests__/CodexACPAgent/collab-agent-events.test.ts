@@ -613,24 +613,24 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             status: "running" | "completed",
         ): ServerNotification =>
             ({
-                method: status === "running" ? "item/started" : "item/completed",
-                params: {
-                    threadId,
-                    turnId: `turn-${threadId}`,
-                    ...(status === "running" ? {startedAtMs: 0} : {completedAtMs: 0}),
-                    item: {
-                        type: "collabAgentToolCall",
-                        id,
-                        tool: "spawnAgent",
-                        status: status === "running" ? "inProgress" : "completed",
-                        senderThreadId,
-                        receiverThreadIds: [receiverThreadId],
-                        prompt: `Task for ${receiverThreadId}`,
-                        model: null,
-                        reasoningEffort: null,
-                        agentsStates: {[receiverThreadId]: {status, message: null}},
-                    },
+            method: status === "running" ? "item/started" : "item/completed",
+            params: {
+                threadId,
+                turnId: `turn-${threadId}`,
+                ...(status === "running" ? {startedAtMs: 0} : {completedAtMs: 0}),
+                item: {
+                    type: "collabAgentToolCall",
+                    id,
+                    tool: "spawnAgent",
+                    status: status === "running" ? "inProgress" : "completed",
+                    senderThreadId,
+                    receiverThreadIds: [receiverThreadId],
+                    prompt: `Task for ${receiverThreadId}`,
+                    model: null,
+                    reasoningEffort: null,
+                    agentsStates: {[receiverThreadId]: {status, message: null}},
                 },
+            },
             }) as ServerNotification;
         await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
             collabItem(sessionId, sessionId, "child-1", "spawn-1", "running"),
@@ -698,24 +698,24 @@ describe("CodexEventHandler - collab agent tool call events", () => {
         await initializeNativeSubagents();
         const spawn = (method: "item/started" | "item/completed"): ServerNotification =>
             ({
-                method,
-                params: {
-                    threadId: sessionId,
-                    turnId: "turn-1",
-                    ...(method === "item/started" ? {startedAtMs: 0} : {completedAtMs: 0}),
-                    item: {
-                        type: "collabAgentToolCall",
-                        id: "spawn",
-                        tool: "spawnAgent",
-                        status: method === "item/started" ? "inProgress" : "completed",
-                        senderThreadId: sessionId,
-                        receiverThreadIds: ["", "child-1", "child-1"],
-                        prompt: "Task",
-                        model: null,
-                        reasoningEffort: null,
-                        agentsStates: {"child-1": {status: method === "item/started" ? "running" : "completed", message: null}},
-                    },
+            method,
+            params: {
+                threadId: sessionId,
+                turnId: "turn-1",
+                ...(method === "item/started" ? {startedAtMs: 0} : {completedAtMs: 0}),
+                item: {
+                    type: "collabAgentToolCall",
+                    id: "spawn",
+                    tool: "spawnAgent",
+                    status: method === "item/started" ? "inProgress" : "completed",
+                    senderThreadId: sessionId,
+                    receiverThreadIds: ["", "child-1", "child-1"],
+                    prompt: "Task",
+                    model: null,
+                    reasoningEffort: null,
+                    agentsStates: {"child-1": {status: method === "item/started" ? "running" : "completed", message: null}},
                 },
+            },
             }) as ServerNotification;
         await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
             spawn("item/started"),
@@ -768,24 +768,24 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             status: "running" | "completed",
         ): ServerNotification =>
             ({
-                method,
-                params: {
-                    threadId: sessionId,
-                    turnId: "turn-1",
-                    ...(method === "item/started" ? {startedAtMs: 0} : {completedAtMs: 0}),
-                    item: {
-                        type: "collabAgentToolCall",
-                        id,
-                        tool,
-                        status: method === "item/started" ? "inProgress" : "completed",
-                        senderThreadId: sessionId,
-                        receiverThreadIds: ["child-1"],
-                        prompt: tool === "spawnAgent" ? "Child task" : "Additional direction",
-                        model: null,
-                        reasoningEffort: null,
-                        agentsStates: {"child-1": {status, message: null}},
-                    },
+            method,
+            params: {
+                threadId: sessionId,
+                turnId: "turn-1",
+                ...(method === "item/started" ? {startedAtMs: 0} : {completedAtMs: 0}),
+                item: {
+                    type: "collabAgentToolCall",
+                    id,
+                    tool,
+                    status: method === "item/started" ? "inProgress" : "completed",
+                    senderThreadId: sessionId,
+                    receiverThreadIds: ["child-1"],
+                    prompt: tool === "spawnAgent" ? "Child task" : "Additional direction",
+                    model: null,
+                    reasoningEffort: null,
+                    agentsStates: {"child-1": {status, message: null}},
                 },
+            },
             }) as ServerNotification;
 
         await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
@@ -1447,88 +1447,88 @@ describe("CodexEventHandler - collab agent tool call events", () => {
     it.each(["resumeAgent", "sendInput", "followupTask"] as const)(
         "uses a new ACP child generation when a %s reactivates a terminal thread",
         async tool => {
-            await initializeNativeSubagents();
-            const childTurn = (status: "completed" | "inProgress"): ServerNotification => ({
-                method: status === "completed" ? "turn/completed" : "turn/started",
-                params: {
-                    threadId: "resumable-child",
-                    turn: {
-                        clientTurnId: null,
-                        rootTurnId: null,
+        await initializeNativeSubagents();
+        const childTurn = (status: "completed" | "inProgress"): ServerNotification => ({
+            method: status === "completed" ? "turn/completed" : "turn/started",
+            params: {
+                threadId: "resumable-child",
+                turn: {
+                    clientTurnId: null,
+                    rootTurnId: null,
                         id: `child-turn-${status}`,
                         items: [],
-                        itemsView: "notLoaded",
-                        status,
-                        error: null,
-                        startedAt: null,
-                        completedAt: null,
-                        durationMs: null,
-                    },
+                    itemsView: "notLoaded",
+                    status,
+                    error: null,
+                    startedAt: null,
+                    completedAt: null,
+                    durationMs: null,
                 },
-            });
-            await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
-                {
-                    method: "item/started",
-                    params: {
-                        threadId: sessionId,
-                        turnId: "root-turn",
-                        startedAtMs: 0,
-                        item: {
-                            model: null,
-                            reasoningEffort: null,
+            },
+        });
+        await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
+            {
+                method: "item/started",
+                params: {
+                    threadId: sessionId,
+                    turnId: "root-turn",
+                    startedAtMs: 0,
+                    item: {
+                        model: null,
+                        reasoningEffort: null,
                             type: "subAgentActivity",
-                            id: "resumable-activity",
-                            kind: "started",
-                            agentThreadId: "resumable-child",
-                            agentPath: "/root/resumable",
-                        },
+                        id: "resumable-activity",
+                        kind: "started",
+                        agentThreadId: "resumable-child",
+                        agentPath: "/root/resumable",
                     },
                 },
-                childTurn("completed"),
-                {
-                    method: "item/started",
-                    params: {
-                        threadId: sessionId,
-                        turnId: "root-turn",
-                        startedAtMs: 0,
-                        item: {
-                            type: "collabAgentToolCall",
-                            id: "resume-call",
-                            tool,
-                            status: "completed",
-                            senderThreadId: sessionId,
-                            receiverThreadIds: ["resumable-child"],
-                            prompt: tool === "resumeAgent" ? null : "Check again.",
-                            model: null,
-                            reasoningEffort: null,
-                            agentsStates: {"resumable-child": {status: "running", message: null}},
-                        },
+            },
+            childTurn("completed"),
+            {
+                method: "item/started",
+                params: {
+                    threadId: sessionId,
+                    turnId: "root-turn",
+                    startedAtMs: 0,
+                    item: {
+                        type: "collabAgentToolCall",
+                        id: "resume-call",
+                        tool,
+                        status: "completed",
+                        senderThreadId: sessionId,
+                        receiverThreadIds: ["resumable-child"],
+                        prompt: tool === "resumeAgent" ? null : "Check again.",
+                        model: null,
+                        reasoningEffort: null,
+                        agentsStates: {"resumable-child": {status: "running", message: null}},
                     },
                 },
-                {
-                    method: "item/agentMessage/delta",
-                    params: {
-                        threadId: "resumable-child",
-                        turnId: "resumed-turn",
-                        itemId: "resumed-message",
-                        delta: "Resumed output",
-                    },
+            },
+            {
+                method: "item/agentMessage/delta",
+                params: {
+                    threadId: "resumable-child",
+                    turnId: "resumed-turn",
+                    itemId: "resumed-message",
+                    delta: "Resumed output",
                 },
-            ]);
-            const updates = mockFixture.getAcpConnectionEvents([])
-                .filter(event => event.method === "sessionUpdate")
-                .map(event => event.args[0]);
-            expect(updates).toContainEqual(expect.objectContaining({
-                sessionId,
-                update: expect.objectContaining({
-                    sessionUpdate: "subagent_spawned",
-                    subagentSessionId: "resumable-child:generation:2",
-                }),
-            }));
-            expect(updates).toContainEqual(expect.objectContaining({
-                sessionId: "resumable-child:generation:2",
-                update: expect.objectContaining({messageId: "resumed-message"}),
-            }));
+            },
+        ]);
+        const updates = mockFixture.getAcpConnectionEvents([])
+            .filter(event => event.method === "sessionUpdate")
+            .map(event => event.args[0]);
+        expect(updates).toContainEqual(expect.objectContaining({
+            sessionId,
+            update: expect.objectContaining({
+                sessionUpdate: "subagent_spawned",
+                subagentSessionId: "resumable-child:generation:2",
+            }),
+        }));
+        expect(updates).toContainEqual(expect.objectContaining({
+            sessionId: "resumable-child:generation:2",
+            update: expect.objectContaining({messageId: "resumed-message"}),
+        }));
         },
     );
 
@@ -1852,8 +1852,8 @@ describe("CodexEventHandler - collab agent tool call events", () => {
 
         expect(
             await rootItem({
-                model: null,
-                reasoningEffort: null,
+            model: null,
+            reasoningEffort: null,
                 type: "subAgentActivity",
                 id: "dropped-activity",
                 kind: "started",

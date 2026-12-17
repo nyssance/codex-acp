@@ -378,17 +378,17 @@ export class SessionIndexService {
             !(skipUncCwds && isUncPath(cwd)) && this.codexWorktrees.isCodexWorktreeCwd(cwd);
         return await Promise.all(
             entries.map(async (entry) => {
-                if (entry.read) this.forkOrigins.readElsewhere(entry.thread);
-                const forkedFromId = this.forkOrigins.originOf(entry.thread);
-                const thread = forkedFromId === entry.thread.forkedFromId ? entry.thread : {...entry.thread, forkedFromId};
-                const activity = this.activity.activityOf(thread);
-                // A row with a state is of a thread loaded here: a restart of the app-server changes it.
-                if (activity?.state !== undefined) this.rowsWithState.add(thread.id);
-                else this.rowsWithState.delete(thread.id);
+            if (entry.read) this.forkOrigins.readElsewhere(entry.thread);
+            const forkedFromId = this.forkOrigins.originOf(entry.thread);
+            const thread = forkedFromId === entry.thread.forkedFromId ? entry.thread : {...entry.thread, forkedFromId};
+            const activity = this.activity.activityOf(thread);
+            // A row with a state is of a thread loaded here: a restart of the app-server changes it.
+            if (activity?.state !== undefined) this.rowsWithState.add(thread.id);
+            else this.rowsWithState.delete(thread.id);
                 const row = sessionIndexSessionInfo(thread, entry.archived, activity, inAgentWorktree(thread.cwd));
                 return this.withActiveAdditionalDirectories(this.standardRows ? await standardSessionRow(this.host.client().appServerClient, thread, entry.archived, row) : row);
             }),
-        );
+            );
     }
 
     private withActiveAdditionalDirectories(session: acp.SessionInfo): acp.SessionInfo {

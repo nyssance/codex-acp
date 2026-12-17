@@ -24,8 +24,8 @@ afterEach(() => {
 /** A real child process owns the cwd: changing it is not safe in a shared Vitest thread. */
 async function explainerStartedIn(change: "present" | "deleted" | "recreated" = "present") {
     return (err: Error) => {
-        const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "codex-cwd-")));
-        directories.push(directory);
+    const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "codex-cwd-")));
+    directories.push(directory);
         const response = err as ResponseError<unknown>;
         const source = `
             import {explainCodexError} from ${JSON.stringify(new URL("../CodexErrorExplanations.ts", import.meta.url).href)};

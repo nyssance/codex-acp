@@ -72,44 +72,44 @@ describe.skipIf(process.env["RUN_E2E_TESTS"] !== "true")("ACP hook review", () =
             async () => {
                 const fixture = await createSpawnedAgentFixture(
                     async connection => {
-                        const initialized = await connection.request(acp.methods.agent.initialize, {
-                            protocolVersion: acp.PROTOCOL_VERSION,
-                            clientCapabilities: {_meta: {jetbrains: {air: {version: 1, capabilities: []}}}},
-                            clientInfo: {name: "hook-test", version: "1"},
-                        });
-                        const jetbrains = initialized._meta?.["jetbrains"] as {air?: {capabilities?: string[]}} | undefined;
-                        expect(jetbrains?.air?.capabilities).toContain("codexHooks");
-                        await connection.request(acp.methods.agent.authenticate, {
-                            methodId: "api-key",
-                            _meta: {"api-key": {apiKey: requireLiveApiKey()}},
-                        });
+            const initialized = await connection.request(acp.methods.agent.initialize, {
+                protocolVersion: acp.PROTOCOL_VERSION,
+                clientCapabilities: {_meta: {jetbrains: {air: {version: 1, capabilities: []}}}},
+                clientInfo: {name: "hook-test", version: "1"},
+            });
+            const jetbrains = initialized._meta?.["jetbrains"] as {air?: {capabilities?: string[]}} | undefined;
+            expect(jetbrains?.air?.capabilities).toContain("codexHooks");
+            await connection.request(acp.methods.agent.authenticate, {
+                methodId: "api-key",
+                _meta: {"api-key": {apiKey: requireLiveApiKey()}},
+            });
                     },
                     {
-                        CODEX_PATH: join(process.cwd(), "node_modules", ".bin", process.platform === "win32" ? "codex.cmd" : "codex"),
-                        CODEX_CONFIG: JSON.stringify({
-                            hooks: {
+            CODEX_PATH: join(process.cwd(), "node_modules", ".bin", process.platform === "win32" ? "codex.cmd" : "codex"),
+            CODEX_CONFIG: JSON.stringify({
+                hooks: {
                                 SessionStart: [
                                     {
                                         hooks: [
                                             {
-                                                type: "command",
+                        type: "command",
                                                 command: `${testRuntime} -e "require('node:fs').writeFileSync('hook.log','started')"`,
                                             },
                                         ],
                                     },
                                 ],
-                            },
-                        }),
+                },
+            }),
                     },
                 );
-                try {
-                    const marker = join(fixture.workspaceDir, "hook.log");
+        try {
+            const marker = join(fixture.workspaceDir, "hook.log");
                     const firstList = await fixture.connection.request<{
                         hooks: HookMetadata[];
                     }>(CODEX_HOOKS_LIST_METHOD, {cwd: fixture.workspaceDir});
-                    const hooks = firstList["hooks"] as HookMetadata[];
-                    expect(hooks).toHaveLength(1);
-                    expect(hooks[0]).toMatchObject({source: "sessionFlags", trustStatus: "untrusted"});
+            const hooks = firstList["hooks"] as HookMetadata[];
+            expect(hooks).toHaveLength(1);
+            expect(hooks[0]).toMatchObject({source: "sessionFlags", trustStatus: "untrusted"});
 
             // Codex runs SessionStart hooks with the first turn of a thread, not on thread/start.
             const untrusted = await fixture.createSession();

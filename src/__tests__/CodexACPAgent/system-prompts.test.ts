@@ -29,23 +29,23 @@ describe.each([1, 2] as const)("client system prompts over ACP v%s", (version) =
                     methods.map((method) => [
                         method,
                         async (params: any) => {
-                            calls.push({method, params});
+                    calls.push({method, params});
                             if (method === "thread/read") return {readState: null, thread};
-                            if (method === "thread/fork") {
+                    if (method === "thread/fork") {
                                 return {
                                     readState: null,
                                     ...(codexResponse("thread/start") as object),
                                     thread: {...thread, id: "fork-1"},
                                 };
-                            }
-                            if (method === "thread/resume" && reportUnload
-                                && calls.at(-2)?.method === "thread/unsubscribe") {
-                                client.emit({
-                                    method: "thread/status/changed",
-                                    params: {threadId: sessionId, status: {type: "notLoaded"}},
-                                });
-                            }
-                            return codexResponse(method);
+                    }
+                    if (method === "thread/resume" && reportUnload
+                        && calls.at(-2)?.method === "thread/unsubscribe") {
+                        client.emit({
+                            method: "thread/status/changed",
+                            params: {threadId: sessionId, status: {type: "notLoaded"}},
+                        });
+                    }
+                    return codexResponse(method);
                         },
                     ]),
                 ),
@@ -69,7 +69,7 @@ describe.each([1, 2] as const)("client system prompts over ACP v%s", (version) =
         });
         await expect(
             `${JSON.stringify(calls.map(({method, params}) => ({
-                method, developerInstructions: params.developerInstructions,
+            method, developerInstructions: params.developerInstructions,
             })), null, 2)}\n`,
         ).toMatchFileSnapshot(
             `data/system-prompt-v${version}-${isAir ? "air" : "configured"}.json`,

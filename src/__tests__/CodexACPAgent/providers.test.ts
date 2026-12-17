@@ -206,20 +206,20 @@ describe("Configurable LLM providers (providers/*)", () => {
 
         expect(threadStartSpy).toHaveBeenCalledWith(
             expect.objectContaining({
-                modelProvider: CUSTOM_GATEWAY_PROVIDER_ID,
-                config: expect.objectContaining({
-                    features: expect.objectContaining({unbounded_connection_retries: false}),
-                    model_providers: expect.objectContaining({
-                        [CUSTOM_GATEWAY_PROVIDER_ID]: expect.objectContaining({
+            modelProvider: CUSTOM_GATEWAY_PROVIDER_ID,
+            config: expect.objectContaining({
+                features: expect.objectContaining({unbounded_connection_retries: false}),
+                model_providers: expect.objectContaining({
+                    [CUSTOM_GATEWAY_PROVIDER_ID]: expect.objectContaining({
                             base_url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/),
-                            wire_api: "responses",
-                            http_headers: expect.objectContaining({
+                        wire_api: "responses",
+                        http_headers: expect.objectContaining({
                                 Authorization: "Bearer super-secret",
-                                "X-Client-Feature-ID": "codex",
-                            }),
+                            "X-Client-Feature-ID": "codex",
                         }),
                     }),
                 }),
+            }),
             }),
         );
         expect(codexAcpClient.auxiliaryThreadConfig()).toEqual({features: {unbounded_connection_retries: false}});

@@ -86,9 +86,9 @@ function codexResponse(method: string, overrides: CodexOverrides): unknown {
             return {
                 readState: null,
                 thread: overrides.threadRead ?? createThread({
-                    status: {type: "active", activeFlags: []},
-                    name: "Renamed",
-                    path: "/codex-home/sessions/rollout.jsonl",
+                status: {type: "active", activeFlags: []},
+                name: "Renamed",
+                path: "/codex-home/sessions/rollout.jsonl",
                 }),
             };
         case "thread/list":

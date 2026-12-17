@@ -178,7 +178,7 @@ describe("CodexEventHandler - auth error events", () => {
                 },
             }),
             {
-                message: "workspace routing discovery failed", codexErrorInfo: "other", additionalDetails: null, misalignment: null,
+            message: "workspace routing discovery failed", codexErrorInfo: "other", additionalDetails: null, misalignment: null,
             },
             false,
             capabilities,

@@ -137,7 +137,7 @@ export type SessionSteerRequest = {
             idleBehavior?: "promptRequired";
         };
     } | null;
-};
+}
 
 export type SessionSteeringResponse =
     | {outcome: "injected" | "startedNewTurn" | "failed"}

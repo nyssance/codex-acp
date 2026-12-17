@@ -105,18 +105,18 @@ describe("CodexACPAgent - plan review", () => {
                 () =>
                     options.implementationStart ??
                     Promise.resolve({
-                        turn: {
-                            clientTurnId: null,
-                            rootTurnId: null,
+                turn: {
+                    clientTurnId: null,
+                    rootTurnId: null,
                             id: "implementation-turn",
                             items: [],
-                            itemsView: "notLoaded",
-                            status: "inProgress",
-                            error: null,
-                            startedAt: null,
-                            completedAt: null,
-                            durationMs: null,
-                        },
+                    itemsView: "notLoaded",
+                    status: "inProgress",
+                    error: null,
+                    startedAt: null,
+                    completedAt: null,
+                    durationMs: null,
+                },
                     }),
             );
         vi.spyOn(fixture.getCodexAppServerClient(), "awaitTurnCompleted")

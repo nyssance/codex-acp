@@ -127,7 +127,7 @@ describe("app-server recovery", () => {
         fixture.answers.set("thread/read", (params) => ({
             readState: null,
             thread: {
-                ...resumed((params as {threadId: string}).threadId).thread,
+            ...resumed((params as {threadId: string}).threadId).thread,
                 preview: "hi",
                 source: "vscode",
                 path: "/codex-home/sessions/t.jsonl",
@@ -481,14 +481,14 @@ describe("app-server recovery", () => {
                 return undefined === params
                     ? {}
                     : {
-                          thread: {id: (params as {threadId: string}).threadId, turns: [], historyMode: "paginated", status: {type: "idle"}},
+                thread: {id: (params as {threadId: string}).threadId, turns: [], historyMode: "paginated", status: {type: "idle"}},
                           ...testThreadPermissions(),
                           model: "gpt-test",
                           modelProvider: "openai",
                           reasoningEffort: "medium",
                           serviceTier: null,
                           itemsBackwardsCursor: null,
-                      };
+            };
             setImmediate(() => server.child.die(null, "SIGKILL"));
             return undefined;
         });
@@ -1089,10 +1089,10 @@ describe("app-server recovery", () => {
                     update?: {sessionUpdate?: string; toolCallId?: string};
                 },
             ) => {
-                if (!blocked && params?.update?.sessionUpdate === "tool_call" && params.update.toolCallId === "cmd-1") {
-                    blocked = true;
-                    await firstToolCallSent;
-                }
+            if (!blocked && params?.update?.sessionUpdate === "tool_call" && params.update.toolCallId === "cmd-1") {
+                blocked = true;
+                await firstToolCallSent;
+            }
             },
         );
         const {prompt} = await startTurn(fixture, sessionId);

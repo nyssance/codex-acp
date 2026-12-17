@@ -495,7 +495,7 @@ describe("subagents", () => {
                                 update: Update;
                             },
                     )
-                    .filter(({update}) => update["toolCallId"] === "control-1");
+                .filter(({update}) => update["toolCallId"] === "control-1");
             const live = await reported({
                 name: `live-${tool}`,
                 steps: [
@@ -931,7 +931,7 @@ describe("history replay", () => {
         it(`${profile}: ends a replayed image generation that Codex saved while it was generating`, async () => {
             const messages = await runScenario(
                 {
-                    name: "history-image-generating",
+                name: "history-image-generating",
                     history: [
                         {
                             type: "imageGeneration",
@@ -940,7 +940,7 @@ describe("history replay", () => {
                             status: "generating",
                             revisedPrompt: null,
                             result: "",
-                            failure: null,
+                    failure: null,
                         },
                     ],
                 },

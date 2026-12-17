@@ -1095,7 +1095,7 @@ export class CodexAcpServer {
                 version: packageJson.version,
             },
             capabilities: {
-                _meta: {
+                    _meta: {
                     codex: {
                         sessionHistory: {
                             framedItems: true,
@@ -2007,17 +2007,19 @@ export class CodexAcpServer {
             async (event) => {
                 const sessionState = await ready;
                 if (!sessionState) return;
-                baselineEventHandler ??= new CodexEventHandler(
-                    this.connection,
-                    sessionState,
-                    clientSupportsTypedSessionFailures(this.clientCapabilities),
-                    this.sessionFailureIds,
-                    sessionState.subagents,
-                    false,
-                    clientSupportsCompaction(this.clientCapabilities),
-                    clientSupportsNotices(this.clientCapabilities),
-                    this.accountQuota,
-                );
+                if (!baselineEventHandler) {
+                    baselineEventHandler = new CodexEventHandler(
+                        this.connection,
+                        sessionState,
+                        clientSupportsTypedSessionFailures(this.clientCapabilities),
+                        this.sessionFailureIds,
+                        sessionState.subagents,
+                        false,
+                        clientSupportsCompaction(this.clientCapabilities),
+                        clientSupportsNotices(this.clientCapabilities),
+                        this.accountQuota,
+                    );
+                }
                 await this.trackCodexForegroundWork(sessionState, event);
                 await this.trackSteerLanding(sessionState, event);
                 this.handleSkillsChanged(sessionState, event);
@@ -2996,7 +2998,7 @@ export class CodexAcpServer {
             this.endSessionCloseFence(params.sessionId);
         }
 
-        return { };
+        return {};
     }
 
     async deleteSession(params: acp.DeleteSessionRequest): Promise<acp.DeleteSessionResponse> {
@@ -3319,7 +3321,7 @@ export class CodexAcpServer {
         }
         this.appliedProviderRequest = ++this.providerRequests;
         await this.enqueueProviderUpdate((client) => client.disableProvider(params));
-        return {};
+        return { };
     }
 
     private async changeProviderCatalog(change: (routing: ProviderRouting) => void): Promise<void> {
@@ -3582,133 +3584,133 @@ export class CodexAcpServer {
         apply: (client: CodexAcpClient) => void,
         selections: ReadonlyMap<string, string> = new Map(),
     ): Promise<void> {
-        if (this.sessions.size === 0 && !this.providerStartupConfigChanged()) {
-            this.accountQuota.reset();
-            return;
-        }
+            if (this.sessions.size === 0 && !this.providerStartupConfigChanged()) {
+                this.accountQuota.reset();
+                return;
+            }
 
-        const activePrompts = [...this.activePrompts.values()].map(prompt => prompt.completion);
-        if (activePrompts.length > 0) {
-            logger.log("Waiting for active prompts before provider restart", {count: activePrompts.length});
-            await Promise.all(activePrompts);
-        }
-        // A rewind reverts the thread of the app-server that it started on.
-        if (this.sessionRewinds.size > 0) {
-            logger.log("Waiting for session rewinds before provider restart", {count: this.sessionRewinds.size});
-            await Promise.all([...this.sessionRewinds]);
-        }
+            const activePrompts = [...this.activePrompts.values()].map(prompt => prompt.completion);
+            if (activePrompts.length > 0) {
+                logger.log("Waiting for active prompts before provider restart", {count: activePrompts.length});
+                await Promise.all(activePrompts);
+            }
+            // A rewind reverts the thread of the app-server that it started on.
+            if (this.sessionRewinds.size > 0) {
+                logger.log("Waiting for session rewinds before provider restart", {count: this.sessionRewinds.size});
+                await Promise.all([...this.sessionRewinds]);
+            }
 
-        logger.log("Restarting Codex app-server for provider update", {sessionCount: this.sessions.size});
-        for (const session of this.sessions.values()) {
-            session.asyncTasks.prepareForAppServerReplacement();
-        }
-        await this.finishAllAsyncTasks("stopped", "before the provider restart");
-        const replacement = await this.restartCodexClient();
-        // Captured before the swap: draining its per-session queues below (after the process
-        // it wraps has already exited) is how a turn left running on the old client gets
-        // closed out, since the old process's EOF drops the notification and no
-        // `turn/completed` ever arrives for it.
-        const previousClient = this.codexAcpClient;
-        for (const session of this.sessions.values()) {
-            if (session.subagents instanceof StandardSubagentEventRouter) await session.subagents.finishOutstanding("disconnected");
-        }
-        apply(replacement);
-        if (this.initializeRequest === null) {
-            throw new Error("Cannot restart Codex app-server before ACP initialization");
-        }
-        await replacement.initialize(this.initializeRequest);
-        this.codexAcpClient = replacement;
-        this.observeAppServer(replacement);
+            logger.log("Restarting Codex app-server for provider update", {sessionCount: this.sessions.size});
+            for (const session of this.sessions.values()) {
+                session.asyncTasks.prepareForAppServerReplacement();
+            }
+            await this.finishAllAsyncTasks("stopped", "before the provider restart");
+            const replacement = await this.restartCodexClient();
+            // Captured before the swap: draining its per-session queues below (after the process
+            // it wraps has already exited) is how a turn left running on the old client gets
+            // closed out, since the old process's EOF drops the notification and no
+            // `turn/completed` ever arrives for it.
+            const previousClient = this.codexAcpClient;
+            for (const session of this.sessions.values()) {
+                if (session.subagents instanceof StandardSubagentEventRouter) await session.subagents.finishOutstanding("disconnected");
+            }
+            apply(replacement);
+            if (this.initializeRequest === null) {
+                throw new Error("Cannot restart Codex app-server before ACP initialization");
+            }
+            await replacement.initialize(this.initializeRequest);
+            this.codexAcpClient = replacement;
+            this.observeAppServer(replacement);
         if (this.protocolVersion === 2) this.alwith.observe();
-        this.availableCommands = this.createAvailableCommands(replacement);
+            this.availableCommands = this.createAvailableCommands(replacement);
 
-        const resumeErrors: unknown[] = [];
-        this.recovery?.completeReplacement(replacement);
-        const replacementGeneration = this.recovery?.generation ?? 0;
-        for (const session of this.sessions.values()) {
-            // v2 only: a turn still running when the old process was killed never gets its
-            // `turn/completed` -- the old process's EOF just drops the notification -- which
-            // would otherwise leave the session wedged at `running` forever (an R13 MUST
-            // violation) and `isSessionBusy` stuck true. Drain the old client's queue first so
-            // an already-buffered `turn/completed` still clears this normally; only a turn
-            // genuinely orphaned by the restart gets force-closed. No-op on v1 (no state
-            // channel) and while a v2 prompt is in flight for the session (its own `idle`
-            // closes the state). This must happen before this session's tracker is registered
-            // and it's resumed: Codex can auto-start a continuation turn within a few ms of
-            // `thread/resume`'s response, and that turn's own `running` would otherwise be
-            // mistaken for the cut-off one and cancelled instead.
-            await previousClient.waitForSessionNotifications(session.sessionId);
-            if (session.subagents instanceof StandardSubagentEventRouter) session.subagents = this.createSubagentRouter(session.sessionId);
-            if (session.codexReportedRunningTurnId !== null) {
-                session.codexReportedRunningTurnId = null;
-                // the dead process's EOF drops `item/completed` for anything still open on
-                // the cut-off turn (v1 + v2), leaving the client with a spinner forever. Fail
-                // those tool calls -- and end their terminals -- before the turn's own
-                // idle/cancelled close-out below.
-                await this.finishOutstandingToolCalls(session);
-                await this.reportCodexTurnState(session.sessionId, {state: "idle", stopReason: "cancelled"});
-                this.releaseRuntimeTurn(session.sessionId);
-            }
+            const resumeErrors: unknown[] = [];
+            this.recovery?.completeReplacement(replacement);
+            const replacementGeneration = this.recovery?.generation ?? 0;
+            for (const session of this.sessions.values()) {
+                // v2 only: a turn still running when the old process was killed never gets its
+                // `turn/completed` -- the old process's EOF just drops the notification -- which
+                // would otherwise leave the session wedged at `running` forever (an R13 MUST
+                // violation) and `isSessionBusy` stuck true. Drain the old client's queue first so
+                // an already-buffered `turn/completed` still clears this normally; only a turn
+                // genuinely orphaned by the restart gets force-closed. No-op on v1 (no state
+                // channel) and while a v2 prompt is in flight for the session (its own `idle`
+                // closes the state). This must happen before this session's tracker is registered
+                // and it's resumed: Codex can auto-start a continuation turn within a few ms of
+                // `thread/resume`'s response, and that turn's own `running` would otherwise be
+                // mistaken for the cut-off one and cancelled instead.
+                await previousClient.waitForSessionNotifications(session.sessionId);
+                if (session.subagents instanceof StandardSubagentEventRouter) session.subagents = this.createSubagentRouter(session.sessionId);
+                if (session.codexReportedRunningTurnId !== null) {
+                    session.codexReportedRunningTurnId = null;
+                    // the dead process's EOF drops `item/completed` for anything still open on
+                    // the cut-off turn (v1 + v2), leaving the client with a spinner forever. Fail
+                    // those tool calls -- and end their terminals -- before the turn's own
+                    // idle/cancelled close-out below.
+                    await this.finishOutstandingToolCalls(session);
+                    await this.reportCodexTurnState(session.sessionId, {state: "idle", stopReason: "cancelled"});
+                    this.releaseRuntimeTurn(session.sessionId);
+                }
 
-            session.asyncTasks.setAppServer(replacement.appServerClient);
-            session.titleGen?.rebindAppServer(replacement.appServerClient);
-            session.promptSuggestions?.rebindAppServer(replacement.appServerClient);
-            if (replacement.appServerClient.connectionLoss.lost) {
-                // The new app-server died: the next use of each session resumes it in the restarted one.
-                break;
-            }
-            // Registered before `resumeSession`, so a goal turn Codex auto-starts within a
-            // few ms of `thread/resume`'s response can't slip past an empty subscription
-            // registry on the new client (10(f1) `startCodexTurnTracker`).
-            const [trackerReady, settleTrackerReady] = createDeferred<SessionState | null>();
-            this.startCodexTurnTracker(session.sessionId, trackerReady);
-            try {
-                const request = {
-                    sessionId: session.sessionId,
-                    cwd: session.cwd,
-                    additionalDirectories: session.additionalDirectories,
+                session.asyncTasks.setAppServer(replacement.appServerClient);
+                session.titleGen?.rebindAppServer(replacement.appServerClient);
+                session.promptSuggestions?.rebindAppServer(replacement.appServerClient);
+                if (replacement.appServerClient.connectionLoss.lost) {
+                    // The new app-server died: the next use of each session resumes it in the restarted one.
+                    break;
+                }
+                // Registered before `resumeSession`, so a goal turn Codex auto-starts within a
+                // few ms of `thread/resume`'s response can't slip past an empty subscription
+                // registry on the new client (10(f1) `startCodexTurnTracker`).
+                const [trackerReady, settleTrackerReady] = createDeferred<SessionState | null>();
+                this.startCodexTurnTracker(session.sessionId, trackerReady);
+                try {
+                    const request = {
+                        sessionId: session.sessionId,
+                        cwd: session.cwd,
+                        additionalDirectories: session.additionalDirectories,
                     mcpServers: session.mcpServers ?? [],
                     configOptions: [{
                         configId: MODEL_CONFIG_ID,
                         value: selections.get(session.sessionId) ?? ModelId.fromString(session.currentModelId).model,
                     }],
-                };
-                let resumed: SessionMetadata | null = null;
-                const resume = async (onSubscribed?: () => void) => {
-                    resumed = await replacement.resumeSession(request, onSubscribed, {instructions: session.instructions});
-                    return resumed;
-                };
-                await (this.recovery?.resumeForReplacement(session, replacementGeneration, replacement, resume) ?? resume());
+                    };
+                    let resumed: SessionMetadata | null = null;
+                    const resume = async (onSubscribed?: () => void) => {
+                        resumed = await replacement.resumeSession(request, onSubscribed, {instructions: session.instructions});
+                        return resumed;
+                    };
+                    await (this.recovery?.resumeForReplacement(session, replacementGeneration, replacement, resume) ?? resume());
                 session.authProvider =
                     replacement.providerCatalog.gatewayIdFor(
                         selections.get(session.sessionId) ?? ModelId.fromString(session.currentModelId).model,
                     ) ?? replacement.getModelProvider();
-                session.asyncTasks.refresh();
-                settleTrackerReady(session);
-                logger.log("Resumed session after provider restart", {sessionId: session.sessionId});
-                if (resumed) await this.applySessionModels(session, replacement, (resumed as SessionMetadata).models);
-            } catch (error) {
-                settleTrackerReady(null);
-                if (error instanceof ThreadRefusedError || error instanceof SessionReplacedError
-                    || error instanceof UnpersistedSessionLostError) {
-                    // A refused session stays not live and its next use reports the refusal; a session that closed
-                    // or opened again meanwhile needs no resume; a session without messages was never persisted,
-                    // so no app-server can resume it, and its next use reports the loss. None of them fails the
-                    // provider update, which applied to the agent and to every session that can go on.
-                    logger.log("Session not resumed after provider restart", {sessionId: session.sessionId, reason: String(error)});
-                    continue;
+                    session.asyncTasks.refresh();
+                    settleTrackerReady(session);
+                    logger.log("Resumed session after provider restart", {sessionId: session.sessionId});
+                    if (resumed) await this.applySessionModels(session, replacement, (resumed as SessionMetadata).models);
+                } catch (error) {
+                    settleTrackerReady(null);
+                    if (error instanceof ThreadRefusedError || error instanceof SessionReplacedError
+                        || error instanceof UnpersistedSessionLostError) {
+                        // A refused session stays not live and its next use reports the refusal; a session that closed
+                        // or opened again meanwhile needs no resume; a session without messages was never persisted,
+                        // so no app-server can resume it, and its next use reports the loss. None of them fails the
+                        // provider update, which applied to the agent and to every session that can go on.
+                        logger.log("Session not resumed after provider restart", {sessionId: session.sessionId, reason: String(error)});
+                        continue;
+                    }
+                    resumeErrors.push(this.recovery?.mapError(error, replacement) ?? error);
+                    logger.error(`Failed to resume session ${session.sessionId} after provider restart`, error);
                 }
-                resumeErrors.push(this.recovery?.mapError(error, replacement) ?? error);
-                logger.error(`Failed to resume session ${session.sessionId} after provider restart`, error);
             }
-        }
-        if (this.recovery !== null && !this.recovery.isReady(replacementGeneration)) {
-            // The new app-server died: report its exit, so requests that waited for the update restart it.
-            throw this.recovery.errorForGeneration(replacementGeneration);
-        }
-        if (resumeErrors.length > 0) {
-            throw new AggregateError(resumeErrors, `Failed to resume ${resumeErrors.length} session(s) after provider restart`);
-        }
+            if (this.recovery !== null && !this.recovery.isReady(replacementGeneration)) {
+                // The new app-server died: report its exit, so requests that waited for the update restart it.
+                throw this.recovery.errorForGeneration(replacementGeneration);
+            }
+            if (resumeErrors.length > 0) {
+                throw new AggregateError(resumeErrors, `Failed to resume ${resumeErrors.length} session(s) after provider restart`);
+            }
     }
 
     private captureStderr(): void {
@@ -3796,66 +3798,59 @@ export class CodexAcpServer {
         if (state === null) return null;
         const supervisor = state.supervisor ?? new CodexAppServerSupervisor(state);
         state.supervisor = supervisor;
-        return new AppServerRecovery<SessionState>(
-            {
-                supervisor,
-                currentClient: () => this.codexAcpClient,
-                createClient: (connection) => {
-                    this.captureStderr();
-                    return this.codexAcpClient.withAppServer(new CodexAppServerClient(connection.connection));
-                },
-                handshake: (client) => this.initializeRequest !== null && this.codexAcpClient.initialized
-                    ? client.initialize(this.initializeRequest)
-                    : null,
-                install: (client) => this.installCodexClient(client),
-                crashed: () => {
-                    // Every session takes its tasks now, before any await, so a task that a restarted app-server starts
-                    // meanwhile is not failed with the old ones.
-                    for (const session of this.sessions.values()) {
-                        if (this.protocolVersion === 2 && !this.v2PromptsInFlight.has(session.sessionId)) {
-                            session.codexReportedRunningTurnId = null;
-                            const stoppedId = this.stoppingRuntimeTurns.get(session.sessionId)?.turnId;
-                            void this.reportCodexTurnState(session.sessionId, {state: "unknown"})
-                                .then(() => { if (stoppedId !== undefined) this.releaseRuntimeTurn(session.sessionId, stoppedId); });
-                        }
-                        if (session.subagents instanceof StandardSubagentEventRouter) {
-                            session.subagentTransition = session.subagents.finishOutstanding("disconnected")
-                                .catch(error => logger.error("Failed to report child observability loss", error));
-                            session.subagents = this.createSubagentRouter(session.sessionId);
-                        }
-                        session.asyncTasks.finishAll("failed").catch(error => {
-                            logger.error("Failed to finish background terminal tasks after the Codex process exited", error);
-                        });
-                    }
-                },
-                resumeSession: async (session, client, onSubscribed) => {
-                    const metadata = await client.resumeSession(
-                        {
-                            sessionId: session.sessionId,
-                            configOptions: [{configId: MODEL_CONFIG_ID, value: ModelId.fromString(session.currentModelId).model}],
-                            cwd: session.cwd,
-                            additionalDirectories: session.additionalDirectories,
-                            mcpServers: session.mcpServers ?? [],
-                        },
-                        onSubscribed,
-                        {instructions: session.instructions},
-                    );
-                    // A session the provider restart failed to resume gets the models of the routing here.
-                    await this.applySessionModels(session, client, metadata.models);
-                    return {collaborationMode: metadata.collaborationMode};
-                },
-                applyCollaborationMode: (session, client) =>
-                    client.setCollaborationMode(session.sessionId, session.collaborationMode, session.currentModelId),
-                collaborationMode: (session) => session.collaborationMode,
-                resumed: (session) => session.asyncTasks.refresh(),
-                sessionLifetime: (session) => this.getSessionGeneration(session.sessionId),
-                isCurrent: (session, lifetime) => this.sessions.get(session.sessionId) === session
-                    && this.getSessionGeneration(session.sessionId) === lifetime
-                    && !this.sessionIsClosing(session.sessionId),
-                installedSession: (sessionId) => this.sessions.get(sessionId),
+        return new AppServerRecovery<SessionState>({
+            supervisor,
+            currentClient: () => this.codexAcpClient,
+            createClient: (connection) => {
+                this.captureStderr();
+                return this.codexAcpClient.withAppServer(new CodexAppServerClient(connection.connection));
             },
-            recoveryLimitsFromEnv(),
-        );
+            handshake: (client) => this.initializeRequest !== null && this.codexAcpClient.initialized
+                ? client.initialize(this.initializeRequest)
+                : null,
+            install: (client) => this.installCodexClient(client),
+            crashed: () => {
+                // Every session takes its tasks now, before any await, so a task that a restarted app-server starts
+                // meanwhile is not failed with the old ones.
+                for (const session of this.sessions.values()) {
+                    if (this.protocolVersion === 2 && !this.v2PromptsInFlight.has(session.sessionId)) {
+                        session.codexReportedRunningTurnId = null;
+                        const stoppedId = this.stoppingRuntimeTurns.get(session.sessionId)?.turnId;
+                        void this.reportCodexTurnState(session.sessionId, {state: "unknown"})
+                            .then(() => { if (stoppedId !== undefined) this.releaseRuntimeTurn(session.sessionId, stoppedId); });
+                    }
+                    if (session.subagents instanceof StandardSubagentEventRouter) {
+                        session.subagentTransition = session.subagents.finishOutstanding("disconnected")
+                            .catch(error => logger.error("Failed to report child observability loss", error));
+                        session.subagents = this.createSubagentRouter(session.sessionId);
+                    }
+                    session.asyncTasks.finishAll("failed").catch(error => {
+                        logger.error("Failed to finish background terminal tasks after the Codex process exited", error);
+                    });
+                }
+            },
+            resumeSession: async (session, client, onSubscribed) => {
+                const metadata = await client.resumeSession({
+                    sessionId: session.sessionId,
+                    configOptions: [{configId: MODEL_CONFIG_ID, value: ModelId.fromString(session.currentModelId).model}],
+                    cwd: session.cwd,
+                    additionalDirectories: session.additionalDirectories,
+                    mcpServers: session.mcpServers,
+                }, onSubscribed, {instructions: session.instructions});
+                // A session the provider restart failed to resume gets the models of the routing here.
+                await this.applySessionModels(session, client, metadata.models);
+                return {collaborationMode: metadata.collaborationMode};
+            },
+            applyCollaborationMode: (session, client) =>
+                client.setCollaborationMode(session.sessionId, session.collaborationMode, session.currentModelId),
+            collaborationMode: (session) => session.collaborationMode,
+            resumed: (session) => session.asyncTasks.refresh(),
+            sessionLifetime: (session) => this.getSessionGeneration(session.sessionId),
+            isCurrent: (session, lifetime) => this.sessions.get(session.sessionId) === session
+                && this.getSessionGeneration(session.sessionId) === lifetime
+                && !this.sessionIsClosing(session.sessionId),
+            installedSession: (sessionId) => this.sessions.get(sessionId),
+        }, recoveryLimitsFromEnv());
     }
 
     /** Makes `client`, of a restarted app-server, the client of the agent and of every session. */
@@ -4628,9 +4623,9 @@ export class CodexAcpServer {
         }
         try {
             if (!(await canStart())) {
-                reservation.release();
-                return false;
-            }
+            reservation.release();
+            return false;
+        }
         } catch (error) {
             reservation.release();
             throw error;
@@ -4787,10 +4782,10 @@ export class CodexAcpServer {
         if (sessionState.availableModels.length > 0) {
             configOptions.push(
                 createModelConfigOption(
-                    sessionState.availableModels,
-                    currentModelId.model,
-                    recommendedModelId,
-                    isAirClient(this.clientCapabilities),
+                sessionState.availableModels,
+                currentModelId.model,
+                recommendedModelId,
+                isAirClient(this.clientCapabilities),
                     this.codexAcpClient.providerCatalog.gatewayGroups(),
                 ),
             );
@@ -5023,8 +5018,8 @@ export class CodexAcpServer {
         const authorization = gatewayRequested
             ? Promise.resolve(null)
             : this.defaultAuthRequest
-                ? Promise.resolve(await this.checkAuthorization())
-                : this.checkAuthorization();
+            ? Promise.resolve(await this.checkAuthorization())
+            : this.checkAuthorization();
         // The load awaits the result below. This stops an unhandled rejection while `thread/resume` runs.
         authorization.catch(() => {});
         const requestedMcpServers = request.mcpServers ?? [];
@@ -5797,13 +5792,13 @@ export class CodexAcpServer {
                         : phaseMeta;
                 return [
                     {
-                        sessionUpdate: "agent_message_chunk",
-                        messageId: item.id,
+                    sessionUpdate: "agent_message_chunk",
+                    messageId: item.id,
                         content: {
                             type: "text",
                             text,
                         },
-                        ...(meta ? { _meta: meta } : {}),
+                    ...(meta ? { _meta: meta } : {}),
                     },
                 ];
             }
@@ -5946,13 +5941,6 @@ export class CodexAcpServer {
             }
             case "skill":
                 return [{ type: "text", text: `skill:${input.name} (${input.path})` }];
-            case "audio":
-                return [{
-                    type: "text",
-                    text: "url" in input
-                        ? this.formatUriAsLink("audio", input.url)
-                        : `audio:${input.fileId}`,
-                }];
         }
     }
 
@@ -6544,86 +6532,86 @@ export class CodexAcpServer {
                     undefined,
                     undefined,
                     {
-                        clientUserMessageId: messageId,
-                        onInserted,
-                        onTurnStarted: (turn) => {
-                            startedTurn = turn;
-                            interruptPendingInsertion();
-                            // An accepted Codex turn can run hooks before inserting user input.
-                            running = startWork();
-                        },
-                        onFailure: (error) => { failure ??= error; },
+                    clientUserMessageId: messageId,
+                    onInserted,
+                    onTurnStarted: (turn) => {
+                        startedTurn = turn;
+                        interruptPendingInsertion();
+                        // An accepted Codex turn can run hooks before inserting user input.
+                        running = startWork();
+                    },
+                    onFailure: (error) => { failure ??= error; },
                     },
                     reservation,
                 );
             };
             run().then(
-                    async response => {
+                async (response) => {
+                    this.v2PromptsInFlight.delete(sessionId);
+                    if (!inserted) {
+                        const notInsertedMessage = "The prompt ended before Codex recorded the user message";
+                        // A `cancelled` v1 stop reason means the adopted turn was interrupted
+                        // (e.g. by `session/cancel`) before this prompt's input landed: it was
+                        // never inserted, so it is dropped with `-32800` like a queued prompt.
+                        reject(requestCancelHandled || response.stopReason === "cancelled"
+                            ? RequestError.requestCancelled(undefined, notInsertedMessage)
+                            : failure !== null
+                                ? new RequestError(failure.code, failure.message, failure.data)
+                                : RequestError.internalError(undefined, notInsertedMessage));
+                        // Codex dropped the steered input before the adopted turn ended: that
+                        // turn's `running` still needs exactly one matching `idle`, and nothing
+                        // else will send it now that this prompt is no longer in flight.
+                        if (startedTurn !== null) {
+                            if (running !== null) await running;
+                            await sendIdle(response);
+                        }
+                        return;
+                    }
+                    if (running !== null) {
+                        await running;
+                    }
+                    // The session takes the next prompt before `idle` goes out, so a client that
+                    // prompts again as soon as it sees `idle` is not rejected as overlapping.
+                    // What v1 would have answered with ends the v2 turn.
+                    await sendIdle(response);
+                },
+                async (error: unknown) => {
+                    failure ??= toV2Failure(error);
+                    if (!inserted) {
                         this.v2PromptsInFlight.delete(sessionId);
-                        if (!inserted) {
-                            const notInsertedMessage = "The prompt ended before Codex recorded the user message";
-                            // A `cancelled` v1 stop reason means the adopted turn was interrupted
-                            // (e.g. by `session/cancel`) before this prompt's input landed: it was
-                            // never inserted, so it is dropped with `-32800` like a queued prompt.
-                            reject(requestCancelHandled || response.stopReason === "cancelled"
-                                ? RequestError.requestCancelled(undefined, notInsertedMessage)
-                                : failure !== null
-                                    ? new RequestError(failure.code, failure.message, failure.data)
-                                    : RequestError.internalError(undefined, notInsertedMessage));
-                            // Codex dropped the steered input before the adopted turn ended: that
-                            // turn's `running` still needs exactly one matching `idle`, and nothing
-                            // else will send it now that this prompt is no longer in flight.
-                            if (startedTurn !== null) {
-                                if (running !== null) await running;
-                                await sendIdle(response);
-                            }
-                            return;
+                        reject(requestCancelHandled ? RequestError.requestCancelled() : error);
+                        const runtimeLost = this.getExitCode() !== null
+                            || this.recovery !== null && !this.recovery.isReady();
+                        if (startedTurn !== null || runtimeLost) {
+                            if (running !== null) await running;
+                            await sendIdle(this.failedPromptResponse(sessionId));
                         }
-                        if (running !== null) {
-                            await running;
+                        return;
+                    }
+                    // Past insertion the request is answered, so the failure is told as agent
+                    // text (unless the turn already sent it) and the turn still ends with `idle`.
+                    logger.error(`Prompt for session ${sessionId} failed after it was inserted`, error);
+                    if (running !== null) {
+                        await running;
+                    }
+                    if (!failureWasShownAsMessage(error)) {
+                        try {
+                            await session.update(createAgentTextMessageChunk(postInsertionFailureText(
+                                new Error(failure.message),
+                                promptKind.kind === "localCommand" ? promptKind.name : undefined,
+                            )));
+                        } catch (sendError) {
+                            logger.error(`Failed to send the prompt failure for session ${sessionId}`, sendError);
                         }
-                        // The session takes the next prompt before `idle` goes out, so a client that
-                        // prompts again as soon as it sees `idle` is not rejected as overlapping.
-                        // What v1 would have answered with ends the v2 turn.
-                        await sendIdle(response);
-                    },
-                    async (error: unknown) => {
-                        failure ??= toV2Failure(error);
-                        if (!inserted) {
-                            this.v2PromptsInFlight.delete(sessionId);
-                            reject(requestCancelHandled ? RequestError.requestCancelled() : error);
-                            const runtimeLost = this.getExitCode() !== null || (this.recovery !== null && !this.recovery.isReady());
-                            if (startedTurn !== null || runtimeLost) {
-                                if (running !== null) await running;
-                                await sendIdle(this.failedPromptResponse(sessionId));
-                            }
-                            return;
-                        }
-                        // Past insertion the request is answered, so the failure is told as agent
-                        // text (unless the turn already sent it) and the turn still ends with `idle`.
-                        logger.error(`Prompt for session ${sessionId} failed after it was inserted`, error);
-                        if (running !== null) {
-                            await running;
-                        }
-                        if (!failureWasShownAsMessage(error)) {
-                            try {
-                                await session.update(createAgentTextMessageChunk(postInsertionFailureText(
-                                    new Error(failure.message),
-                                    promptKind.kind === "localCommand" ? promptKind.name : undefined,
-                                )));
-                            } catch (sendError) {
-                                logger.error(`Failed to send the prompt failure for session ${sessionId}`, sendError);
-                            }
-                        }
-                        this.v2PromptsInFlight.delete(sessionId);
-                        await sendIdle(this.failedPromptResponse(sessionId));
-                    },
-                )
-                .finally(() => {
-                    inFlightSignal?.removeEventListener("abort", dropPendingRequest);
-                    reservation.release();
-                    if (!this.sessions.has(sessionId)) AcpV2Connection.of(this.connection)?.forgetForegroundState(sessionId);
-                });
+                    }
+                    this.v2PromptsInFlight.delete(sessionId);
+                    await sendIdle(this.failedPromptResponse(sessionId));
+                },
+            ).finally(() => {
+                inFlightSignal?.removeEventListener("abort", dropPendingRequest);
+                reservation.release();
+                if (!this.sessions.has(sessionId)) AcpV2Connection.of(this.connection)?.forgetForegroundState(sessionId);
+            });
         });
     }
 

@@ -127,8 +127,8 @@ function reportsOfEachKind(): Record<string, ToolFacts[]> {
         subagentActivity: [
             SubagentActivityReporter.activity(
                 {
-                    model: null,
-                    reasoningEffort: null,
+            model: null,
+            reasoningEffort: null,
                     type: "subAgentActivity",
                     id: "act",
                     kind: "started",

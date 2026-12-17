@@ -38,7 +38,7 @@ import type {
     WarningNotification
 } from "./app-server/v2";
 import {toTokenCount} from "./TokenCount";
-import {stripShellPrefix} from "./CommandUtils";
+import { stripShellPrefix } from "./CommandUtils";
 import {AcpToolCallRenderer} from "./tool-calls/AcpToolCallRenderer";
 import {commandUsesTerminal} from "./tool-calls/reporters/CommandReporter";
 import {CompactionReporter} from "./tool-calls/reporters/CompactionReporter";

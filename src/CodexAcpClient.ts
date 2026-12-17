@@ -213,7 +213,6 @@ export class CodexAcpClient {
     private readonly catalogSessions = new Map<string, string | null>();
     /** The Codex input of a prompt that replaces an earlier user message; see {@link replaceUserMessage}. */
     private readonly replacementInputs = new WeakMap<acp.PromptRequest, UserInput[]>();
-    /** The MCP servers each session's thread was loaded with. A loaded thread ignores the servers of a later resume. */
     private readonly nativeToolSettings = new Map<string, NativeToolSettings>();
     private readonly inputConfigClient = new AppServerClient(() => this.codexClient);
     private readonly sessionNotificationQueues = new Map<string, Promise<void>>();
@@ -905,8 +904,8 @@ export class CodexAcpClient {
             request,
             additionalDirectories,
             {
-                codexClient: this.codexClient,
-                createSessionConfig: (cwd, directories, mcpServers) =>
+            codexClient: this.codexClient,
+            createSessionConfig: (cwd, directories, mcpServers) =>
                     this.createSessionConfig(
                         cwd,
                         directories,
@@ -914,17 +913,17 @@ export class CodexAcpClient {
                                     route.catalog === true,
                         nativeTools,
                     ),
-                getResumeModelProvider: () => this.getResumeModelProvider(),
+            getResumeModelProvider: () => this.getResumeModelProvider(),
                 ...(route.model ? {initialModel: route.model} : {}),
-                fetchAvailableModels: () => this.fetchAvailableModels(),
-                createCurrentModelId: (models, model, reasoningEffort) =>
+            fetchAvailableModels: () => this.fetchAvailableModels(),
+            createCurrentModelId: (models, model, reasoningEffort) =>
                     this.createModelId(models, this.providerCatalog.selectionId(model), reasoningEffort).toString(),
-                getCollaborationMode: sessionId => this.getCollaborationMode(sessionId),
-                releaseFailedFork,
-                forkCreated,
-                resolveForkTurn: resolveForkTurn ?? (async () => {
-                    throw new Error("Forking at a session cursor needs a cursor resolver");
-                }),
+            getCollaborationMode: sessionId => this.getCollaborationMode(sessionId),
+            releaseFailedFork,
+            forkCreated,
+            resolveForkTurn: resolveForkTurn ?? (async () => {
+                throw new Error("Forking at a session cursor needs a cursor resolver");
+            }),
             },
             instructions,
             sourceMode,
@@ -960,8 +959,8 @@ export class CodexAcpClient {
         let history: AsyncIterable<ThreadItemEntry[]> = noItems();
         if (rollout && thread.historyMode === "paginated") {
             if (rollout.itemsBackwardsCursor !== null) {
-                history = this.codexClient.threadItemEntryPages(thread.id, {lastItemCursor: rollout.itemsBackwardsCursor});
-            }
+            history = this.codexClient.threadItemEntryPages(thread.id, {lastItemCursor: rollout.itemsBackwardsCursor});
+        }
         } else if (rollout) {
             // A legacy store reads the whole history in one request.
             thread = (await this.codexClient.threadReadWithHistory(thread.id)).thread;
@@ -1453,7 +1452,7 @@ export class CodexAcpClient {
             await this.codexClient.threadArchive({threadId: sessionId}).catch(async error => {
                 // Codex refuses to archive a thread it is still unloading after `session/close`.
                 if (!isThreadArchiveWhileClosingError(error) || (await settledWithin(closed.promise, 10_000)) === "pending") throw error;
-                await this.codexClient.threadArchive({threadId: sessionId});
+            await this.codexClient.threadArchive({threadId: sessionId});
             });
         } catch (err) {
             // Deleting a session is idempotent: an id Codex has no persisted

@@ -434,7 +434,7 @@ export class StandardSubagentEventRouter implements SubagentEventRouter {
                     },
                 },
                 capabilities: {},
-                ...(child.title !== undefined ? {title: child.title} : {}),
+            ...(child.title !== undefined ? {title: child.title} : {}),
                 ...(child.description !== undefined ? {description: child.description} : {}),
             },
             child.parentSessionId,
