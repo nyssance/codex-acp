@@ -25,7 +25,6 @@ export type {
     Item,
     MessageItem,
     PlanItem,
-    ReadOnlyReason,
     Session,
     SessionState,
     SubagentSession,

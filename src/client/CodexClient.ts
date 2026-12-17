@@ -8,7 +8,7 @@ import type {NewSessionOptions} from "./protocol";
 // Moved out of ALwith U's `agent/client.ts` (2026-10-27 chat-layer extraction): the adapter owns
 // its extension protocol, so it ships the client that speaks it.
 import type * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {type Agent, isBooleanOption, type ReadOnlyReason, type Session} from "./protocol";
+import {type Agent, isBooleanOption, type Session} from "./protocol";
 import {type StateSetter} from "@alwith/api/client";
 import {
     type ClientOptions,
@@ -84,20 +84,9 @@ export type CodexClientState = ClientState & {
     historyNavigation: Record<string, HistoryNavigationState>;
 };
 
-/** Why a refused resume leaves the session readable, from the `data.reason` of the agent's error; `null` for another error. */
-function readOnlyReason(error: unknown): ReadOnlyReason | null {
+function isActiveWriterError(error: unknown): boolean {
     const data = error && typeof error === "object" && "data" in error ? error.data : null;
-    const reason = !!data && typeof data === "object" && "reason" in data ? data.reason : null;
-    switch (reason) {
-        case "thread_active_writer":
-            return "activeWriter";
-        case "model_provider_mismatch":
-        case "model_provider_not_configured":
-        case "model_provider_policy_conflict":
-            return "modelProvider";
-        default:
-            return null;
-    }
+    return !!data && typeof data === "object" && "reason" in data && data.reason === "thread_active_writer";
 }
 
 /**
@@ -493,13 +482,9 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
         this.recordForkOrigin(id, response._meta as Record<string, unknown> | null | undefined);
     }
 
-    /**
-     * Browsing is independent of continuing: a thread that another client writes, or that stays on a model
-     * provider the agent does not run it on, is shown read-only from its history.
-     */
+    /** Browsing is independent of acquiring the writer: a locked thread is shown read-only from its history. */
     protected override async recoverReplay(id: string, cwd: string, error: unknown, scope: ReplayScope): Promise<boolean> {
-        const readOnly = readOnlyReason(error);
-        if (readOnly === null || !this.historyCapability("browse")) return false;
+        if (!isActiveWriterError(error) || !this.historyCapability("browse")) return false;
         let historyError: string | null = null;
         try {
             const page = await this.readFirstHistoryPage(id, cwd, scope);
@@ -523,7 +508,7 @@ export class CodexClient<State extends CodexClientState = CodexClientState> exte
             cwd,
             attached: false,
             restoring: false,
-            readOnly,
+            readOnly: true,
             error: null,
         });
         return true;
