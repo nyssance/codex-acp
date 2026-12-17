@@ -35,7 +35,7 @@ import {
 
 const providersModelsParamsParser = z.preprocess(
     (params) => params ?? {},
-    z.object({candidateModels: z.array(z.string()).nullish()}).passthrough()
+    z.object({candidateModels: z.array(z.string()).nullish()}).loose()
 );
 
 const legacySetSessionModelParamsParser = z.object({
