@@ -151,7 +151,7 @@ async function requestBody(request: IncomingMessage, diagnostic: ProxyDiagnostic
     } catch (cause) {
         throw Object.assign(new Error("Cannot read Responses request body", {cause}), {code: "REQUEST_BODY_READ_FAILED"});
     } finally {
-        diagnostic.requestEnded(request.complete, request.aborted);
+        diagnostic.requestEnded(request.complete, request.destroyed && !request.complete);
     }
     return Buffer.concat(chunks);
 }
