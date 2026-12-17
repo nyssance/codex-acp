@@ -57,17 +57,6 @@ function isLiteralFileLabel(label: string, uri: string): boolean {
     }
 }
 
-/** The previous mixed prompt stored each ordinary file as its own Markdown input. */
-export function legacyMixedFileLink(text: string): Extract<ContentBlock, {type: "resource_link"}> | null {
-    const match = /^\[@(.+)\]\((file:\/\/[^\s]+)\)$/.exec(text);
-    if (!match) return null;
-    const uri = attachmentFileUri(match[2]!);
-    if (uri === null) return null;
-    const url = new URL(uri);
-    if (url.hash || url.search) return null;
-    return {type: "resource_link", name: match[1]!, uri};
-}
-
 /** Converts the known Desktop attachment envelope into history content blocks. */
 export function desktopAttachmentHistory(text: string): ContentBlock[] | null {
     const envelope = /^\s*# Files (?:pasted|mentioned) by the user:\r?\n/.exec(text);

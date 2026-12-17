@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {buildPromptItems} from "../CodexAcpClient";
-import {desktopAttachmentHistory, legacyMixedFileLink} from "../DesktopAttachmentHistory";
+import {desktopAttachmentHistory} from "../DesktopAttachmentHistory";
 
 describe("Desktop attachment history", () => {
     it("restores a pasted file and preserves the request verbatim", () => {
@@ -95,14 +95,6 @@ describe("Desktop attachment history", () => {
         if (input?.type !== "text") throw new Error("Expected a text input");
         expect(desktopAttachmentHistory(input.text)).toEqual([file, folder, request]);
         expect(other).toEqual(buildPromptItems([image]));
-    });
-
-    it("recognizes only a standalone legacy file reference", () => {
-        expect(legacyMixedFileLink("[@readme.md](file:///workspace/readme.md)")).toEqual({
-            type: "resource_link", name: "readme.md", uri: "file:///workspace/readme.md",
-        });
-        expect(legacyMixedFileLink("Open [@readme.md](file:///workspace/readme.md)")).toBeNull();
-        expect(legacyMixedFileLink("[@readme.md](file:///workspace/readme.md#L12)")).toBeNull();
     });
 
     it.each([

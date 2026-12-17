@@ -11,7 +11,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError, type SessionId, type SessionModeState} from "@agentclientprotocol/sdk/unstable";
 import {CodexEventHandler, type CompletedPlan, failureWasShownAsMessage, SessionFailureIds} from "./CodexEventHandler";
 import {AccountQuota, readAccountQuota} from "./AccountQuota";
-import {attachmentFileUri, desktopAttachmentHistory, legacyMixedFileLink} from "./DesktopAttachmentHistory";
+import {attachmentFileUri, desktopAttachmentHistory} from "./DesktopAttachmentHistory";
 import {CodexApprovalHandler} from "./permissions/CodexApprovalHandler";
 import {isRecord} from "./permissions/json";
 import {validateInitialConfigOptions} from "./SessionConfigOptions";
@@ -5859,13 +5859,7 @@ export class CodexAcpServer {
             item.content[index]?.type === "text"
                 ? blocks.flatMap(block => block.type === "resource_link" ? [block.uri] : [])
                 : []));
-        const hasAttachmentEnvelope = attachmentUris.size > 0;
         for (const [index, input] of item.content.entries()) {
-            const legacyLink = hasAttachmentEnvelope && input.type === "text" ? legacyMixedFileLink(input.text) : null;
-            if (legacyLink !== null) {
-                if (!attachmentUris.has(legacyLink.uri)) content.push(legacyLink);
-                continue;
-            }
             const nativePath = input.type === "localImage" || input.type === "localAudio" || input.type === "mention"
                 ? input.path
                 : (input.type === "image" || input.type === "audio") && "url" in input ? input.url : null;

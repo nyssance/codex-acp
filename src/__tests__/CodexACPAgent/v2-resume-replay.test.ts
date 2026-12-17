@@ -351,7 +351,7 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
         expectConformingV2SessionUpdates();
     });
 
-    it.each([false, true])("replays a mixed message with its file, folder, body and native image (legacy links: %s)", async (legacy) => {
+    it("replays a mixed message with its file, folder, body and native image", async () => {
         const directory = mkdtempSync(join(tmpdir(), "codex-mixed-input-"));
         try {
             const image = join(directory, "photo.png");
@@ -368,8 +368,7 @@ describe('ACP v2 resume replay: review-mode ids, reviewer-prompt hiding, primers
                     id: "mixed-message",
                     clientId: null,
                     content: [
-                        ...(legacy ? [{type: "text" as const, text: "[@notes.txt](file:///workspace/notes.txt)", text_elements: []}] : []),
-                        {type: "text", text: `${prefix}${legacy ? "" : `${file}\n\n`}${folder}\n\n## My request:\n${request}`, text_elements: []},
+                        {type: "text", text: `${prefix}${file}\n\n${folder}\n\n## My request:\n${request}`, text_elements: []},
                         {type: "localImage", path: image},
                     ],
                 }],
