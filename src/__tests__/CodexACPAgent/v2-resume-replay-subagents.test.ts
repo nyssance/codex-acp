@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
@@ -149,7 +148,6 @@ function codexResponse(method: string, params: unknown, turns: HistoryTurns, liv
         case "thread/resume":
             return {
                 thread: createThread(threadId ?? rootId, {parentThreadId: liveChild && threadId === childId ? rootId : null}),
-                ...testThreadPermissions(),
                 model: "gpt-5",
                 modelProvider: "openai",
                 reasoningEffort: "medium",

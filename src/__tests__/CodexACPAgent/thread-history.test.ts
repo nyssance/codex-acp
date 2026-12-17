@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {describe, expect, it, vi} from "vitest";
 import type {ThreadItem, ThreadItemEntry, ThreadItemsListParams, ThreadTurnsListParams, Turn} from "../../app-server/v2";
 import type {ThreadTurnsListTurn} from "../../HistoryPages";
@@ -122,7 +121,6 @@ describe("paginated thread history", () => {
         vi.spyOn(appServer, "listSkills").mockResolvedValue({data: []});
         vi.spyOn(appServer, "listModels").mockResolvedValue({data: [createTestModel({id: "gpt-5"})], nextCursor: null});
         vi.spyOn(appServer, "threadResume").mockResolvedValue({
-            ...testThreadPermissions(),
             thread: {id: "history", historyMode: mode, name: "Resume metadata", turns: []},
             itemsBackwardsCursor: boundary,
             model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,

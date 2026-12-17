@@ -1,7 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {AgentMode} from "../../AgentMode";
 import {codexResponse, connectSession, sessionId} from "./v2-prompt-harness";
-import {testThreadPermissions} from "../native-thread-permissions";
 
 for (const protocol of [1, 2] as const) {
     describe(`permission persistence over ACP ${protocol}`, () => {
@@ -35,7 +34,10 @@ for (const protocol of [1, 2] as const) {
             try {
                 client.setCodexResponse("thread/resume", async () => ({
                     ...(codexResponse("thread/resume") as object),
-                    ...testThreadPermissions(mode),
+                    approvalPolicy: mode.approvalPolicy,
+                    approvalsReviewer: mode.approvalsReviewer,
+                    sandbox: mode.sandboxPolicy!,
+                    activePermissionProfile: null,
                 }));
                 await client.request("session/resume", {
                     sessionId,

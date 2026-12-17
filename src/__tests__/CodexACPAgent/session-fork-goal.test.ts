@@ -1,7 +1,6 @@
 import {afterEach, describe, expect, it} from "vitest";
 import {GOAL_CONTROL_METHOD} from "../../GoalExtension";
 import type {ThreadForkParams, ThreadGoal, ThreadGoalSetParams} from "../../app-server/v2";
-import {testThreadPermissions} from "../native-thread-permissions";
 import {connectSession, createThread, createTurn, sessionId, settle, type PromptSession} from "./v2-prompt-harness";
 
 describe.each([1, 2] as const)("fork goal inheritance, ACP v%s", version => {
@@ -21,8 +20,7 @@ describe.each([1, 2] as const)("fork goal inheritance, ACP v%s", version => {
             // Codex copies the current goal only when continuation is explicitly deferred.
             if (params.deferGoalContinuation && sourceGoal) forkGoal = {...sourceGoal, threadId: forkId};
             return {
-                thread: {...createThread(), id: forkId}, ...testThreadPermissions(),
-                model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                thread: {...createThread(), id: forkId}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
             };
         });
         client.setCodexResponse("thread/goal/get", async raw => ({

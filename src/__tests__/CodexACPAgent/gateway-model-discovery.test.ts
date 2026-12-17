@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {
@@ -233,7 +232,6 @@ describe("Gateway model discovery (providers/set)", () => {
         onTestFinished(() => void vi.mocked(readBundledModelCatalog).mockResolvedValue({models: []}));
         const replacement = createFixture();
         vi.spyOn(replacement.getCodexAppServerClient(), "threadResume").mockImplementation(async params => ({
-            ...testThreadPermissions(),
             thread: {id: params.threadId},
             model: "openai/gpt-5.5",
             modelProvider: "custom-gateway",
@@ -593,7 +591,6 @@ describe("Gateway model discovery (providers/set)", () => {
     it("narrows the models of an open session after providers/set and widens them after providers/disable", async () => {
         const replacements = [createFixture(), createFixture()].map(replacementFixture => {
             vi.spyOn(replacementFixture.getCodexAppServerClient(), "threadResume").mockResolvedValue({
-                ...testThreadPermissions(),
                 thread: {id: "thread-id"},
                 model: "gpt-5.5",
                 modelProvider: "custom-gateway",

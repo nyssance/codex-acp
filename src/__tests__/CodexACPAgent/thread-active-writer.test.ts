@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {describe, expect, it, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
@@ -79,7 +78,6 @@ function createFixture() {
 
 function resumedThread() {
     return {
-        ...testThreadPermissions(),
         thread: createThread(),
         model: "model-id",
         modelProvider: "openai",
@@ -121,7 +119,6 @@ describe("a thread that another Codex client has loaded", () => {
         const forkId = "01a0637c-5b99-7242-9064-04545d605fdc";
         appServer.threadResume = vi.fn().mockRejectedValue(ACTIVE_WRITER);
         appServer.threadFork = vi.fn().mockResolvedValue({
-            ...testThreadPermissions(),
             readState: null,
             ...resumedThread(),
             thread: {...createThread(), id: forkId, sessionId: forkId, forkedFromId: threadId},

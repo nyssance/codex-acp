@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { ServerNotification } from "../../app-server";
 import type { TurnCompletedNotification } from "../../app-server/v2";
 import { deferred, setupPromptTestSession } from "../acp-test-utils";
-import { testThreadPermissions } from "../native-thread-permissions";
 import { MAX_SESSION_TITLE_LENGTH } from "../../SessionTitle";
 import {
     connectSession, createThread, createTurn, itemCompleted, itemStarted, sessionId as wireSessionId, titleThreadId,
@@ -104,7 +103,7 @@ describe("CodexEventHandler - session info updates", () => {
             client.setCodexResponse("thread/resume", async () => {
                 readingThread.resolve();
                 await releaseRead.promise;
-                return {thread, ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null, turnsBackwardsCursor: null};
+                return {thread, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null, turnsBackwardsCursor: null};
             });
             client.setCodexResponse("thread/read", async () => ({thread}));
             const reopen = client.request(version === 1 ? "session/load" : "session/resume", {

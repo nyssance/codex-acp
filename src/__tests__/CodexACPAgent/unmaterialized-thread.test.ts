@@ -1,7 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
 import type {Thread} from "../../app-server/v2";
-import {testThreadPermissions} from "../native-thread-permissions";
 
 // Codex materializes a thread's rollout file on the thread's first user
 // message, so every rollout-backed call fails this way for a session that was
@@ -119,7 +118,6 @@ describe("sessions Codex has not materialized on disk", () => {
                 modelProvider: "openai",
                 reasoningEffort: "medium",
                 serviceTier: null,
-                ...testThreadPermissions(),
             });
 
             const response = await fixture.getCodexAcpAgent()[method]({sessionId: threadId, cwd: "/test/cwd", mcpServers: []});

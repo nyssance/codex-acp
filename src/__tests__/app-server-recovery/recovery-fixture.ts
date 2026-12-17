@@ -1,4 +1,3 @@
-import { testThreadPermissions } from "../native-thread-permissions";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {vi} from "vitest";
 import {CodexAcpServer, type CodexProcessState} from "../../CodexAcpServer";
@@ -70,7 +69,6 @@ export function defaultAnswer(method: string, params: unknown): unknown {
         case "skills/list": return {data: []};
         case "thread/start":
             return {
-                ...testThreadPermissions(),
                 thread: thread(p.ephemeral ? "title-thread" : "thread-new"),
                 model: "gpt-test",
                 modelProvider: "openai",
@@ -80,7 +78,6 @@ export function defaultAnswer(method: string, params: unknown): unknown {
             };
         case "thread/resume":
             return {
-                ...testThreadPermissions(),
                 thread: thread(p.threadId ?? "t"),
                 model: "gpt-test",
                 modelProvider: "openai",

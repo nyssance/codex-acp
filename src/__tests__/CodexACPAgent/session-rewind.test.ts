@@ -7,7 +7,6 @@ import {
     agentMessageDelta, connectSession, createReplacementCodexAcpClient, createThread, createTurn, dump, indexOf, itemCompleted,
     itemStarted, sessionId, settle, turnFinished, turnStarted, userMessageItem, type PromptSession,
 } from "./v2-prompt-harness";
-import {testThreadPermissions} from "../native-thread-permissions";
 
 stubGatewayModelListing(["gpt-5"]);
 
@@ -74,8 +73,7 @@ describe("_session/rewind", () => {
             v1ClientCapabilities: (options.capabilities ?? rewindClient) as never,
             codexResponses: {
                 "thread/start": async () => ({
-                    thread: {...createThread(), historyMode: options.historyMode ?? "paginated", ephemeral: options.ephemeral ?? false},
-                    ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                    thread: {...createThread(), historyMode: options.historyMode ?? "paginated", ephemeral: options.ephemeral ?? false}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
                 }),
                 "thread/turns/list": async () => ({data: turns, nextCursor: null}),
                 "thread/revert": async params => {
@@ -439,7 +437,7 @@ describe("_session/rewind", () => {
             resumeStarted();
             await resumeHeld;
             return {
-                thread: createThread(), ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                thread: createThread(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
             } as never;
         });
         const loading = client.request("session/load", {sessionId, cwd: "/workspace", mcpServers: []}).catch(() => {});
@@ -468,7 +466,7 @@ describe("_session/rewind", () => {
             resumeStarted = true;
             await resumeHeld;
             return {
-                thread: createThread(), ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                thread: createThread(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
             } as never;
         });
         const loading = client.request("session/load", {sessionId, cwd: "/workspace", mcpServers: []}).catch(() => {});
@@ -584,8 +582,7 @@ describe("_session/rewind, cursor anchors", () => {
             v1ClientCapabilities: rewindClient as never,
             codexResponses: {
                 "thread/start": async () => ({
-                    thread: {...createThread(), historyMode: "paginated"},
-                    ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                    thread: {...createThread(), historyMode: "paginated"}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
                 }),
                 "thread/turns/list": async () => ({data: turns, nextCursor: null}),
                 "thread/revert": async params => {
@@ -616,8 +613,7 @@ describe("_session/rewind, cursor anchors after a load", () => {
         const client = await connectSession(1, {openSession: false, v1ClientCapabilities: rewindClient as never});
         try {
             client.setCodexResponse("thread/resume", async () => ({
-                thread: {...createThread(), historyMode: "paginated"},
-                ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                thread: {...createThread(), historyMode: "paginated"}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
                 itemsBackwardsCursor: "last",
             }));
             client.setCodexResponse("thread/items/list", async params => {
@@ -692,8 +688,7 @@ describe("_session/rewind, cursor capabilities", () => {
     ] as const)("a replayed cursor, %s", async (_name, capabilities, historyMode, expected) => {
         client = await connectSession(1, {openSession: false, v1ClientCapabilities: capabilities as never});
         client.setCodexResponse("thread/resume", async () => ({
-            thread: {...createThread(), historyMode},
-            ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+            thread: {...createThread(), historyMode}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
             itemsBackwardsCursor: "last",
         }));
         client.setCodexResponse("thread/items/list", async params => {
@@ -722,8 +717,7 @@ describe("_session/rewind, live cursor capabilities", () => {
             v1ClientCapabilities: rewindClient as never,
             codexResponses: {
                 "thread/start": async () => ({
-                    thread: {...createThread(), ...thread},
-                    ...testThreadPermissions(), model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                    thread: {...createThread(), ...thread}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
                 }),
             },
         });

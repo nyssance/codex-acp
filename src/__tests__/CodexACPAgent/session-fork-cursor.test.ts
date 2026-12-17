@@ -1,7 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import type {Thread, ThreadItem, Turn, TurnStatus} from "../../app-server/v2";
 import {connectSession, createThread, createTurn, dump, sessionId, userMessageItem, type PromptSession} from "./v2-prompt-harness";
-import {testThreadPermissions} from "../native-thread-permissions";
 
 const forkId = "fork-1";
 
@@ -36,7 +35,6 @@ describe.each([1, 2] as const)("session/fork at a cursor, ACP v%s", version => {
             const thread: Thread = createThread();
             return {
                 thread: {...thread, id: forkId, sessionId: forkId},
-                ...testThreadPermissions(),
                 model: "gpt-5",
                 modelProvider: "openai",
                 reasoningEffort: "medium",

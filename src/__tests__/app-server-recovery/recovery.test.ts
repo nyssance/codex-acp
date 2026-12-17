@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {describe, expect, it, vi} from "vitest";
 import {ConnectionError, ConnectionErrors, ResponseError} from "vscode-jsonrpc/node";
@@ -8,7 +7,6 @@ import type {CodexAcpClient} from "../../CodexAcpClient";
 import {stubGatewayModelListing} from "../acp-test-utils";
 
 const resumed = (id: string) => ({
-    ...testThreadPermissions(),
     thread: {
         attachedToThreadId: null,
         environments: null,
@@ -482,7 +480,6 @@ describe("app-server recovery", () => {
                     ? {}
                     : {
                 thread: {id: (params as {threadId: string}).threadId, turns: [], historyMode: "paginated", status: {type: "idle"}},
-                          ...testThreadPermissions(),
                           model: "gpt-test",
                           modelProvider: "openai",
                           reasoningEffort: "medium",
@@ -598,7 +595,6 @@ describe("app-server recovery", () => {
         await expect(prompt).resolves.toMatchObject({stopReason: "cancelled"});
         fixture.current().rpc.resolve("thread/resume", {
             thread: {id: sessionId, turns: [], historyMode: "paginated", status: {type: "idle"}},
-            ...testThreadPermissions(),
             model: "gpt-test",
             modelProvider: "openai",
             reasoningEffort: "medium",

@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ResponseError} from 'vscode-jsonrpc';
 import {
@@ -846,7 +845,7 @@ describe('session/prompt over ACP v2', () => {
             ],
         }]};
         restored.setCodexResponse("thread/resume", async () => ({thread, model: "gpt-5", modelProvider: "openai",
-            reasoningEffort: "medium", serviceTier: null, turnsBackwardsCursor: null, ...testThreadPermissions()}));
+            reasoningEffort: "medium", serviceTier: null, turnsBackwardsCursor: null}));
         restored.setCodexResponse("thread/read", async () => ({thread}));
         if (version === 2) {
             await restored.request("session/resume", {sessionId, cwd: "/workspace", replayFrom: {type: "start"}});

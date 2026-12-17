@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 // noinspection ES6RedundantAwait
 
 import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
@@ -762,7 +761,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
 
         vi.spyOn(codexAppServerClient, "listSkills").mockResolvedValue({data: []});
         const threadResumeSpy = vi.spyOn(codexAppServerClient, "threadResume").mockResolvedValue({
-            ...testThreadPermissions(),
             readState: null,
             thread: {id: "thread-id"} as any,
             model: "gpt-5",
@@ -811,7 +809,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
 
         vi.spyOn(codexAppServerClient, "listSkills").mockResolvedValue({data: []});
         const threadForkSpy = vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue({
-            ...testThreadPermissions(),
             thread: {id: "fork-id"} as any,
             model: "gpt-5",
             modelProvider: "openai",
@@ -866,7 +863,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             },
         } as any);
         const threadForkSpy = vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue({
-            ...testThreadPermissions(),
             thread: {id: "fork-id"},
             model: "gpt-5",
             modelProvider: "openai",
@@ -913,7 +909,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 nextCursor: null, backwardsCursor: null,
             } as any);
         const threadForkSpy = vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue({
-            ...testThreadPermissions(),
             thread: {id: "fork-id"},
             model: "gpt-5",
             modelProvider: "openai",
@@ -958,7 +953,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         vi.spyOn(codexAppServerClient, "threadResume").mockImplementation(
             async ({threadId}) =>
                 ({
-                    ...testThreadPermissions(),
                     thread: {id: threadId},
                     model: "gpt-5",
                     modelProvider: "openai",
@@ -1032,7 +1026,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             return {thread: {id: threadId, modelProvider: saved} as any, readState: null};
         });
         const threadResumeSpy = vi.spyOn(codexAppServerClient, "threadResume").mockResolvedValue({
-            ...testThreadPermissions(),
             thread: {id: "thread-id"} as any,
             model: "gpt-5",
             modelProvider: "azure",

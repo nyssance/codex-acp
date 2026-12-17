@@ -1,7 +1,6 @@
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {testThreadPermissions} from "../native-thread-permissions";
 import {expect, onTestFinished, vi} from 'vitest';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
@@ -98,7 +97,6 @@ export function codexResponse(method: string): unknown {
         case "thread/resume":
             return {
                 thread: createThread(),
-                ...testThreadPermissions(),
                 ...(method === "thread/start" && {
                     activePermissionProfile: {id: ":workspace"}, approvalPolicy: "on-request", approvalsReviewer: "auto_review",
                 }),
