@@ -105,17 +105,20 @@ export class AlwithExtensions {
     private readonly notify: (method: string, params: Record<string, unknown>) => Promise<void>;
     private readonly running: (id: string) => boolean;
     private readonly render: HistoryRenderer;
+    private readonly clientRewinds: () => boolean;
 
     constructor(
         current: () => CodexAppServerClient,
         notify: (method: string, params: Record<string, unknown>) => Promise<void>,
         running: (id: string) => boolean,
         render: HistoryRenderer,
+        clientRewinds: () => boolean = () => false,
     ) {
         this.current = current;
         this.notify = notify;
         this.running = running;
         this.render = render;
+        this.clientRewinds = clientRewinds;
         this.codex = new AppServerClient(current);
     }
 
@@ -185,7 +188,7 @@ export class AlwithExtensions {
             assertIdle();
             const response = request.items
                 ? await readSessionHistoryItems(this.codex, this.render, request.params, signal)
-                : await readSessionHistory(this.codex, this.render, request.params, signal);
+                : await readSessionHistory(this.codex, this.render, request.params, signal, this.clientRewinds());
             assertIdle();
             return {
                 ...response,

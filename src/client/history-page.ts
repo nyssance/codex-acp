@@ -165,6 +165,8 @@ export function prependHistory(current: Session, page: Session, baseline?: Sessi
         title: current.title === baseline?.title ? (page.title ?? current.title) : (current.title ?? page.title),
         items,
         cursors: [...new Set([...page.cursors, ...current.cursors])],
+        cursorAnchors: {...page.cursorAnchors, ...current.cursorAnchors},
+        rewindCursors: [...new Set([...page.rewindCursors, ...current.rewindCursors])],
         clock: Math.max(current.clock, page.clock),
         terminals,
         turnUsage: {...page.turnUsage, ...current.turnUsage},

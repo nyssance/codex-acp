@@ -109,7 +109,7 @@ function withAlwithCapabilities(capabilities: Record<string, unknown> = CLIENT_C
         typeof capabilities._meta === "object" && capabilities._meta !== null ? (capabilities._meta as Record<string, unknown>) : {};
     return {
         ...capabilities,
-        session: {...(capabilities.session as Record<string, unknown> | undefined), promptSuggestions: {}},
+        session: {...(capabilities.session as Record<string, unknown> | undefined), promptSuggestions: {}, rewind: {}},
         _meta: {...meta, alwith: {capabilities: ["sessionIndex"]}},
     };
 }

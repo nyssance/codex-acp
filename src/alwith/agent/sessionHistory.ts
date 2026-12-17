@@ -6,7 +6,8 @@ import type {AppServerClient} from "../codex/AppServerClient";
 import {type HistoryOmission, type HistoryRenderer, projectHistoryItem} from "./historyProjection";
 import {historyError, type HistoryPage, HistoryRead, type SessionHistoryItemsParams, type SessionHistoryParams} from "./historyProtocol";
 import {turnErrorUpdate} from "./turnErrors";
-import {beforeUserMessageCursorUpdate} from "../../SessionCursors";
+import {beforeUserMessageCursorUpdate, withRewindCapability} from "../../SessionCursors";
+import {isRewindableThread} from "../../SessionRewind";
 export {
     parseSessionHistoryParams,
     parseSessionHistoryItemsParams,
@@ -44,9 +45,11 @@ export interface SessionHistoryItemsResponse extends HistoryPage {
  * The cursor before a turn, given the updates that its first item replays as: the one that a replay
  * announces after the first visible user message of the turn (docs/session-cursors.md).
  */
-function turnCursor(turnId: string, opening: readonly acp.SessionUpdate[]): acp.SessionUpdate[] {
+function turnCursor(turnId: string, opening: readonly acp.SessionUpdate[], rewind: boolean): acp.SessionUpdate[] {
     const message = opening.findLast(update => SessionUpdate.isUserMessage(update));
-    return message === undefined ? [] : [beforeUserMessageCursorUpdate(turnId, message.messageId) as acp.SessionUpdate];
+    if (message === undefined) return [];
+    const cursor = beforeUserMessageCursorUpdate(turnId, message.messageId);
+    return [(rewind ? withRewindCapability(cursor) : cursor) as acp.SessionUpdate];
 }
 
 export async function readSessionHistory(
@@ -54,6 +57,8 @@ export async function readSessionHistory(
     render: HistoryRenderer,
     params: SessionHistoryParams,
     signal: AbortSignal = new AbortController().signal,
+    /** The client declared `session.rewind`: the cursors of a thread that can be reverted say so, as in a replay. */
+    clientRewinds = false,
 ): Promise<SessionHistoryResponse> {
     const view = params.itemsView ?? "summary";
     const read = new HistoryRead(codex, params, {endpoint: "turns", itemsView: view}, signal);
@@ -98,7 +103,8 @@ export async function readSessionHistory(
                             ...(projections[0]?.updates ?? []),
                             ...(first || opening?.type !== "userMessage"
                                 ? []
-                                : turnCursor(turn.id, projections[0]?.updates ?? (await render(opening, start.thread.cwd)))),
+                                : turnCursor(turn.id, projections[0]?.updates ?? (await render(opening, start.thread.cwd)),
+                                    clientRewinds && isRewindableThread(start.thread))),
                             ...projections.slice(1).flatMap(p => p.updates),
                             ...(turn.status === "failed" && turn.error !== null ? [turnErrorUpdate(turn.id, turn.error)] : []),
                         ],

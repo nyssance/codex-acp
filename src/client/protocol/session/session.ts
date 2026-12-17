@@ -173,6 +173,10 @@ export type Session = {
     items: Item[];
     /** The `cursorId` of each session cursor that the agent announced: the positions that a fork can start at. */
     cursors: string[];
+    /** The anchor each cursor was announced at: the entity it lies before or after. */
+    cursorAnchors: Record<string, acp.CursorAnchor>;
+    /** The cursors that the agent accepts in `session/rewind`. */
+    rewindCursors: string[];
     configOptions: acp.SessionConfigOption[];
     usage: acp.UsageUpdate | null;
     lastTurnUsage: acp.Usage | null;
@@ -220,6 +224,8 @@ export function createSession(id: string, cwd: string, title: string | null = nu
         error: null,
         items: [],
         cursors: [],
+        cursorAnchors: {},
+        rewindCursors: [],
         configOptions: [],
         usage: null,
         lastTurnUsage: null,
@@ -282,6 +288,34 @@ function bumpClock(session: Session): Session {
         if (item.kind === "tool" && item.endedAt !== null && item.endedAt > clock) clock = item.endedAt;
     }
     return clock === session.clock ? session : {...session, clock};
+}
+
+function withoutCursors(session: Session, cursorIds: string[]): Session {
+    const cursorAnchors = {...session.cursorAnchors};
+    for (const cursorId of cursorIds) delete cursorAnchors[cursorId];
+    return {
+        ...session,
+        cursors: session.cursors.filter(cursorId => !cursorIds.includes(cursorId)),
+        cursorAnchors,
+        rewindCursors: session.rewindCursors.filter(cursorId => !cursorIds.includes(cursorId)),
+    };
+}
+
+/** The number of items that stay after a rewind to `cursorId`: everything after the cursor's position goes. */
+function rewindCut(session: Session, cursorId: string): number {
+    const anchor = session.cursorAnchors[cursorId];
+    if (anchor === undefined) throw new Error(`Cursor ${cursorId} of session ${session.id} has no anchor`);
+    const entityId = "messageId" in anchor ? anchor.messageId : "toolCallId" in anchor ? anchor.toolCallId : "compactionId" in anchor ? anchor.compactionId : null;
+    const index = session.items.findIndex(item => item.id === entityId);
+    if (index === -1) throw new Error(`The anchor of cursor ${cursorId} is not an item of session ${session.id}`);
+    switch (anchor.position) {
+        case "before":
+            return index;
+        case "after":
+            return index + 1;
+        default:
+            throw new Error(`Cursor ${cursorId} has the unknown anchor position ${anchor.position}`);
+    }
 }
 
 function replaceItem(items: Item[], index: number, item: Item): Item[] {
@@ -572,13 +606,6 @@ function fold(session: Session, update: acp.SessionUpdate, options: ApplyOptions
             throw new Error(`${update.sessionUpdate} without a messageId in session ${session.id}`);
         const messageId = frame.messageId;
         if (messageKind === "user") {
-            // The agent removed part of the history before this message: it replaces the user message it
-            // names and everything after it, so the copy on screen ends there too.
-            const replaces = (frame._meta?.["codex"] as {replaces?: unknown} | undefined)?.replaces;
-            const cut = typeof replaces === "string"
-                ? session.items.findIndex(item => item.kind === "user" && item.id === replaces)
-                : -1;
-            if (cut !== -1) session = {...session, items: session.items.slice(0, cut)};
             const acknowledged = session.items.find(item => item.kind === "user" && item.id === messageId && item.echo === "acknowledged");
             if (acknowledged?.kind === "user") {
                 return {
@@ -888,8 +915,25 @@ function fold(session: Session, update: acp.SessionUpdate, options: ApplyOptions
                 commands: (update as acp.AvailableCommandsUpdate).availableCommands,
             };
         case "cursor_update": {
-            const {cursorId} = update as acp.CursorUpdate;
-            return session.cursors.includes(cursorId) ? session : {...session, cursors: [...session.cursors, cursorId]};
+            const {cursorId, capabilities, anchor} = update as acp.CursorUpdate;
+            // `capabilities: null` withdraws a cursor.
+            if (capabilities === null) return withoutCursors(session, [cursorId]);
+            return {
+                ...session,
+                cursors: session.cursors.includes(cursorId) ? session.cursors : [...session.cursors, cursorId],
+                cursorAnchors: anchor ? {...session.cursorAnchors, [cursorId]: anchor} : session.cursorAnchors,
+                rewindCursors: capabilities?.rewind && !session.rewindCursors.includes(cursorId)
+                    ? [...session.rewindCursors, cursorId]
+                    : session.rewindCursors,
+            };
+        }
+        case "session_rewound": {
+            const {cursorId} = update as acp.SessionRewound;
+            // The rewind ends the cursor it names and every cursor announced after it.
+            const announced = session.cursors.indexOf(cursorId);
+            if (announced === -1) throw new Error(`session_rewound names cursor ${cursorId}, which session ${session.id} did not announce`);
+            const gone = session.cursors.slice(announced);
+            return withoutCursors({...session, items: session.items.slice(0, rewindCut(session, cursorId))}, gone);
         }
         default:
             return session;

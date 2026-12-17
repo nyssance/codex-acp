@@ -6,8 +6,8 @@ import * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
 export type FakeAgent = {
     app: acp.AgentApp;
     deleted: Set<string>;
-    /** What each replacing `session/prompt` named: the message to replace and the client's last user message. */
-    replaced: Array<{messageId: string; tail: string}>;
+    /** The cursor of each `session/rewind`. */
+    rewound: string[];
     forks: acp.ForkSessionRequest[];
     /** Every `session/new` request, for asserting what the client sent. */
     created: acp.NewSessionRequest[];
@@ -64,7 +64,7 @@ export function createFakeAgent(): FakeAgent {
     const app = new acp.AgentApp();
     const active = new Map<string, AbortController>();
     const deleted = new Set<string>();
-    const replaced: Array<{messageId: string; tail: string}> = [];
+    const rewound: string[] = [];
     const forks: acp.ForkSessionRequest[] = [];
     const created: acp.NewSessionRequest[] = [];
     const resumed: acp.ResumeSessionRequest[] = [];
@@ -99,7 +99,7 @@ export function createFakeAgent(): FakeAgent {
             protocolVersion: 2,
             info: {name: "fake-agent", version: "1"},
             capabilities: {
-                session: {fork: {}, systemPrompt: {}, prompt: {_meta: {codex: {replace: {}}}}},
+                session: {fork: {}, systemPrompt: {}},
                 ...(authStatus.current !== null && {auth: {status: {}}}),
             },
             authMethods: [{type: "agent", methodId: "chat-gpt", name: "ChatGPT"}],
@@ -220,6 +220,11 @@ export function createFakeAgent(): FakeAgent {
             changingConfig.delete(params.sessionId);
         }
     });
+    app.onRequest("session/rewind", async ({params, client}) => {
+        rewound.push(params.cursorId);
+        await client.notify("session/update", {sessionId: params.sessionId, update: {sessionUpdate: "session_rewound", cursorId: params.cursorId}});
+        return {};
+    });
     // Receipt ids per session: the first prompt is "u" (the tests name it), later ones "u2", "u3"…
     const promptSequence = new Map<string, number>();
     app.onRequest("session/prompt", async ({params, client}) => {
@@ -230,8 +235,6 @@ export function createFakeAgent(): FakeAgent {
         const sequence = (promptSequence.get(id) ?? 0) + 1;
         promptSequence.set(id, sequence);
         const messageId = sequence === 1 ? "u" : `u${sequence}`;
-        const replace = (params._meta?.["codex"] as {replace?: {messageId: string; tail: string}} | undefined)?.replace;
-        if (replace) replaced.push(replace);
         if (active.has(id)) return {messageId};
         const controller = new AbortController();
         active.set(id, controller);
@@ -243,8 +246,16 @@ export function createFakeAgent(): FakeAgent {
                     sessionUpdate: "user_message",
                     messageId,
                     content: [{type: "text", text}],
-                    ...(replace && {_meta: {codex: {replaces: replace.messageId}}}),
                 });
+                // As the adapter: a cursor lies before every turn but the first, and the client may rewind to it.
+                if (sequence > 1) {
+                    await emit({
+                        sessionUpdate: "cursor_update",
+                        cursorId: `before:${messageId}`,
+                        capabilities: {fork: {}, rewind: {}},
+                        anchor: {type: "user_message", messageId, position: "before"},
+                    });
+                }
                 if (text === "permission") {
                     await emit({
                         sessionUpdate: "state_update",
@@ -355,7 +366,7 @@ export function createFakeAgent(): FakeAgent {
     return {
         app,
         deleted,
-        replaced,
+        rewound,
         forks,
         created,
         resumed,

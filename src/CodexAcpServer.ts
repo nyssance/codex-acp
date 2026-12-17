@@ -85,7 +85,6 @@ import {
     isInsertedUserMessage,
     keyedPromptId,
     postInsertionFailureText,
-    replacedMessageOf,
     toV1PromptRequest,
     assertPromptContentSupported,
     toV2Failure,
@@ -1128,8 +1127,6 @@ export class CodexAcpServer {
                     prompt: {
                         embeddedContext: {},
                         image: {},
-                        // A prompt can replace an earlier user message and everything after it.
-                        _meta: {codex: {replace: {}}},
                     },
                     mcp: {
                         stdio: {},
@@ -1208,6 +1205,7 @@ export class CodexAcpServer {
         (method, params) => this.connection.notify(method, params),
         id => this.activePrompts.has(id) || !!this.sessions.get(id)?.codexReportedRunningTurnId,
         (item, cwd) => this.historyItemUpdates(item, cwd),
+        () => clientSupportsRewind(this.clientCapabilities),
     );
 
     private readonly configRevisions = new ConfigRevisions();
@@ -6381,14 +6379,7 @@ export class CodexAcpServer {
         // session's place in the shared turn-start FIFO now (before any await), then wait. Nothing
         // observable happens until it reaches the front, unless the ID already exists in history.
         const promptKind = this.availableCommands.classifyPrompt(request.prompt);
-        const replace = replacedMessageOf(params);
         const reservation = this.acquireTurnStartReservation(sessionId);
-        if (replace !== undefined && reservation.needsWait) {
-            // History cannot be cut while a turn runs, and a replacement is never steered into one.
-            void reservation.wait.then(() => reservation.release());
-            if (findRetained && await findRetained()) return {messageId: keyedMessageId!};
-            throw RequestError.invalidRequest(undefined, "A message can be replaced only while the session is idle");
-        }
         if (reservation.needsWait || findRetained) {
             const drop = new AbortController();
             const waiting = signal ? AbortSignal.any([signal, drop.signal]) : drop.signal;
@@ -6419,20 +6410,6 @@ export class CodexAcpServer {
         // all attempts from the actual insertion result rather than prematurely forgetting the key.
         const inFlightSignal = findRetained === undefined ? signal : undefined;
         const session = new ACPSessionConnection(this.connection, sessionId);
-        // The replaced history is gone before the new turn starts; the client shows the message with
-        // the input it kept, and learns from the first chunk which message it replaces.
-        let replacement: {content: acp.ContentBlock[]; first: string} | undefined;
-        if (replace !== undefined) {
-            try {
-                const {input, first} = await this.runWithProcessCheck(() =>
-                    this.codexAcpClient.replaceUserMessage(request, replace.messageId, replace.tail));
-                const content = this.userMessageContent({type: "userMessage", id: messageId, content: input} as ThreadItem & {type: "userMessage"});
-                replacement = {content, first};
-            } catch (error) {
-                reservation.release();
-                throw error;
-            }
-        }
         let failure: acpV2.Error | null = null;
         const generation = this.getSessionGeneration(sessionId);
         this.v2PromptsInFlight.add(sessionId);
@@ -6494,12 +6471,8 @@ export class CodexAcpServer {
                 inserted = true;
                 let messageSent = true;
                 try {
-                    for (const [index, block] of (replacement?.content ?? request.prompt).entries()) {
-                        const codex = {
-                            ...(turnId === undefined ? {} : {turnId}),
-                            ...(replacement !== undefined && index === 0 ? {replaces: replacement.first} : {}),
-                        };
-                        await session.update(createUserMessageChunk(block, messageId, Object.keys(codex).length > 0 ? {codex} : undefined));
+                    for (const block of request.prompt) {
+                        await session.update(createUserMessageChunk(block, messageId, turnId === undefined ? undefined : {codex: {turnId}}));
                     }
                 } catch (error) {
                     messageSent = false;

@@ -9,12 +9,7 @@
     "session": {
       "prompt": {
         "image": {},
-        "embeddedContext": {},
-        "_meta": {
-          "codex": {
-            "replace": {}
-          }
-        }
+        "embeddedContext": {}
       },
       "mcp": {
         "stdio": {},
