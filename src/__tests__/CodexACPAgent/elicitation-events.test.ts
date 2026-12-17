@@ -872,7 +872,7 @@ describe('Elicitation Events', () => {
                 threadId: sessionId,
                 turnId: 'turn-1',
                 itemId: 'request-user-input-1',
-                autoResolutionMs: 60000,
+                autoResolutionMs: null,
                 isBlocking: true,
                 questions: [
                     {
@@ -951,7 +951,7 @@ describe('Elicitation Events', () => {
                         required: ['next_step', 'notes'],
                     },
                     _meta: {
-                        codex: { autoResolutionMs: 60000 },
+                        codex: { isBlocking: true },
                     },
                 }],
             }]);
@@ -1155,45 +1155,6 @@ describe('Elicitation Events', () => {
             await expect(fixture.getAcpConnectionDump([])).toMatchFileSnapshot(
                 'data/elicitation-user-input-existing-other.json',
             );
-
-            completeTurn();
-            await promptPromise;
-        });
-
-        it('should auto-resolve request_user_input when the client does not answer in time', async () => {
-            const { promptPromise, completeTurn } = await setupSessionWithPendingPromptAndCapabilities({
-                elicitation: { form: {} },
-            });
-            fixture.setElicitationResponse(new Promise(() => {}));
-
-            const params: ToolRequestUserInputParams = {
-                threadId: sessionId,
-                turnId: 'turn-1',
-                itemId: 'request-user-input-1',
-                autoResolutionMs: 1,
-                isBlocking: true,
-                questions: [{
-                    id: 'next_step',
-                    header: 'Next step',
-                    question: 'What should I do next?',
-                    isOther: false,
-                    isSecret: false,
-                    options: null,
-                }],
-            };
-
-            const response = await fixture.sendServerRequest('item/tool/requestUserInput', params);
-            expect(response).toEqual({ answers: {} });
-
-            const [elicitationEvent] = fixture.getAcpConnectionEvents(['_meta']);
-            expect(elicitationEvent).toMatchObject({
-                method: 'createElicitation',
-                args: [{
-                    sessionId,
-                    toolCallId: 'request-user-input-1',
-                    mode: 'form',
-                }],
-            });
 
             completeTurn();
             await promptPromise;

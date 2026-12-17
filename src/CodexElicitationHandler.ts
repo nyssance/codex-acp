@@ -219,7 +219,7 @@ function buildUserInputRequest(
         requestedSchema: buildUserInputSchema(params.questions, clientCapabilities, true),
         _meta: {
             codex: {
-                autoResolutionMs: params.autoResolutionMs,
+                isBlocking: params.isBlocking,
             },
         },
     };
@@ -408,49 +408,11 @@ export class CodexElicitationHandler implements ElicitationHandler {
     ): Promise<acp.CreateElicitationResponse | null> {
         const request = buildUserInputRequest(params, this.clientCapabilities);
         const signal = subagentInteractionSignal(params.threadId, this.cancellationSignal);
-        if (params.autoResolutionMs === null) {
-            return await withSubagentUserAction(params.threadId, () => this.connection.request(
-                acp.methods.client.elicitation.create,
-                request,
-                this.requestOptions(signal, true),
-            ), params.itemId);
-        }
-
-        const abortController = new AbortController();
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        let removeAbortListener: (() => void) | undefined;
-        const timeoutPromise = new Promise<null>((resolve) => {
-            const resolveWithoutInput = () => {
-                abortController.abort();
-                resolve(null);
-            };
-            timeout = setTimeout(resolveWithoutInput, Math.max(0, params.autoResolutionMs ?? 0));
-            if (signal?.aborted) {
-                resolveWithoutInput();
-                return;
-            }
-            if (signal) {
-                signal.addEventListener("abort", resolveWithoutInput, { once: true });
-                removeAbortListener = () => {
-                    signal.removeEventListener("abort", resolveWithoutInput);
-                };
-            }
-        });
-        const requestPromise = withSubagentUserAction(params.threadId, () => this.connection.request(
+        return await withSubagentUserAction(params.threadId, () => this.connection.request(
             acp.methods.client.elicitation.create,
             request,
-            this.requestOptions(abortController.signal),
-        ), params.itemId, abortController.signal);
-        void requestPromise.catch(() => {});
-
-        try {
-            return await Promise.race([requestPromise, timeoutPromise]);
-        } finally {
-            if (timeout) {
-                clearTimeout(timeout);
-            }
-            removeAbortListener?.();
-        }
+            this.requestOptions(signal, true),
+        ), params.itemId);
     }
 
     private createMcpElicitationContext(params: McpServerElicitationRequestParams): McpElicitationContext {
