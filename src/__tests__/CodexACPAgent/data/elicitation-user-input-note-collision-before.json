@@ -79,7 +79,7 @@
       },
       "_meta": {
         "codex": {
-          "autoResolutionMs": null
+          "isBlocking": true
         }
       }
     }
