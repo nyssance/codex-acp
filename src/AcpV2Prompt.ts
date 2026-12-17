@@ -113,8 +113,9 @@ export type ReplacedMessage = {messageId: string; tail: string};
 
 /**
  * Reads `_meta.codex.replace` from a `session/prompt`: the prompt replaces the user message `messageId`
- * and everything after it. Fork extension, declared in `capabilities.session.prompt._meta.codex.replace`;
- * ACP has no method that rewinds a session yet.
+ * and everything after it. Fork extension, declared in `capabilities.session.prompt._meta.codex.replace`.
+ * Upstream's `session/rewind` cuts at a cursor instead: it cannot cut at the first turn, and the client
+ * has to send the kept input of the removed turn again.
  */
 export function replacedMessageOf(params: {prompt: Array<{type: string}>; _meta?: unknown}): ReplacedMessage | undefined {
     const codex = (params._meta as {codex?: unknown} | null | undefined)?.codex;

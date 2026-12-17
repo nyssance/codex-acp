@@ -30,7 +30,7 @@ describe.each([1, 2] as const)("fork goal inheritance, ACP v%s", version => {
         }));
 
         await expect(client.request("session/fork", {
-            sessionId, cwd: "/workspace", mcpServers: [], _meta: {codex: {lastTurnId: "checkpoint"}},
+            sessionId, cwd: "/workspace", mcpServers: [],
         })).resolves.toMatchObject({sessionId: forkId});
         expect(await client.appServer.threadGoalGet({threadId: forkId})).toEqual({
             goal: sourceGoal ? {...sourceGoal, threadId: forkId} : null,

@@ -84,7 +84,7 @@ live(
             const forkParams = {
                 ...params,
                 sessionId: parent.sessionId,
-                _meta: {codex: {lastTurnId: boundary}},
+                cursorId: `after:${boundary}`,
             };
             const fork = await running.agent.forkSessionV2(forkParams);
             const lineage = {

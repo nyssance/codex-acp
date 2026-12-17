@@ -108,12 +108,6 @@ async function resolveForkTurnId(
     request: Pick<acp.ForkSessionRequest, "sessionId" | "_meta" | "cursorId">,
     dependencies: Pick<SessionForkDependencies, "codexClient" | "resolveForkTurn">,
 ): Promise<string | undefined> {
-    const nativeTurn = (request._meta?.["codex"] as {lastTurnId?: unknown} | undefined)?.lastTurnId;
-    if (nativeTurn !== undefined) {
-        if (typeof nativeTurn !== "string" || !nativeTurn.trim())
-            throw RequestError.invalidParams(undefined, "lastTurnId must be a non-empty Codex turn id");
-        return nativeTurn;
-    }
     const forkPoint = readAirForkPoint(request._meta);
     if (request.cursorId != null) {
         if (forkPoint) {

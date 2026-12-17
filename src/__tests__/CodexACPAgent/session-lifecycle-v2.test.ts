@@ -101,6 +101,8 @@ function codexResponse(method: string, replayTurns: Thread["turns"] = [], thread
             return {config: {}, origins: {}, layers: []};
         case "thread/list":
             return {data: [createThread()], nextCursor: null};
+        case "thread/turns/list":
+            return {data: replayTurns, nextCursor: null, backwardsCursor: null};
         case "thread/attachment/list":
         case "thread/backgroundTerminals/list":
             return {data: [], nextCursor: null};
@@ -876,7 +878,7 @@ describe('Session lifecycle over ACP v2', () => {
         const response = await connection.agent.request(acpV2.methods.agent.session.fork, {
             sessionId,
             cwd,
-            _meta: {codex: {lastTurnId: "turn-1"}},
+            cursorId: "after:turn-1",
         });
         expect(codexRequests).toContainEqual({
             method: "thread/fork",
