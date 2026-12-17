@@ -209,3 +209,14 @@ The client rejects a result if that connection was replaced while reading.
 `readSessionHistory(id, cwd, cursor?)` reads
 one bounded history page without attaching a writer or changing the selected
 conversation. `readSubagentHistory` delegates to the same projection.
+
+## Session cursors and rewind
+
+The client declares `session.rewind`. A session keeps the cursors that the agent
+announces in `cursors`, the anchor of each in `cursorAnchors`, and the ones that
+`session/rewind` accepts in `rewindCursors` ([session-cursors.md](session-cursors.md),
+[session-rewind.md](session-rewind.md)). `rewind(id, cursorId)` sends `session/rewind`.
+On `session_rewound` the session drops every item after the cursor's position, the
+cursor itself and every cursor announced after it. To edit a sent message, rewind
+to the cursor before its turn and send the new prompt with everything the message
+carried. The first turn has no cursor.
