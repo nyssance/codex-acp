@@ -1,6 +1,7 @@
 import {createHash, type Hash} from "node:crypto";
 import {z} from "zod";
-import type {Thread, ThreadItem, ThreadItemEntry, ThreadItemsListResponse, ThreadTurnsListResponse} from "./app-server/v2";
+import type {Thread, ThreadItem, ThreadItemEntry} from "./app-server/v2";
+import type {ThreadItemsListResponse, ThreadTurnsListResponse} from "./HistoryPages";
 import type {CursorAnchor} from "./SessionCursors";
 import {invalidSessionReadCursor} from "./SessionRead";
 

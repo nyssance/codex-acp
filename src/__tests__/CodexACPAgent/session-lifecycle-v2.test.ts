@@ -1,4 +1,3 @@
-import {testThreadPermissions} from "../native-thread-permissions";
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
@@ -8,9 +7,9 @@ import {AcpV2Connection} from '../../ACPSessionConnection';
 import {CodexAcpServer, type SessionFailure} from '../../CodexAcpServer';
 import {CodexAcpClient} from '../../CodexAcpClient';
 import {CodexAppServerClient} from '../../CodexAppServerClient';
-import type {PermissionProfileSummary, SkillsListParams, SkillsListResponse, Thread} from '../../app-server/v2';
+import type {PermissionProfileSummary, SkillsListParams, SkillsListResponse, Thread, ThreadReadParams} from '../../app-server/v2';
 import {MODE_CONFIG_ID} from '../../AgentMode';
-import {FAST_MODE_CONFIG_ID} from '../../FastModeConfig';
+import {SPEED_CONFIG_ID} from '../../FastModeConfig';
 import {createTestModel} from '../acp-test-utils';
 import {createMockConnections, mockInitializeResponse} from "./test-utils";
 import {checkV2SessionUpdate, expectConformingV2SessionUpdates} from './v2-session-update-guard';
@@ -72,7 +71,6 @@ function codexResponse(method: string, replayTurns: Thread["turns"] = [], thread
         case "thread/resume":
             return {
                 thread: createThread(thread),
-                ...testThreadPermissions(),
                 model: "gpt-5",
                 modelProvider: "openai",
                 reasoningEffort: "medium",
@@ -82,7 +80,6 @@ function codexResponse(method: string, replayTurns: Thread["turns"] = [], thread
         case "thread/fork":
             return {
                 thread: createThread({id: forkedSessionId, sessionId: forkedSessionId}),
-                ...testThreadPermissions(),
                 model: "gpt-5",
                 modelProvider: "openai",
                 reasoningEffort: "medium",
@@ -126,7 +123,7 @@ async function connectV2Client(options?: {
     air?: boolean;
     alwith?: boolean;
     thread?: Partial<Thread>;
-    beforeThreadRead?: () => Promise<void>;
+    beforeHistoryRead?: () => Promise<void>;
     beforeSettingsUpdate?: () => Promise<void>;
     permissionProfiles?: PermissionProfileSummary[];
     activePermissionProfileId?: string;
@@ -147,7 +144,7 @@ async function connectV2Client(options?: {
         if (method === "skills/list" && options?.listSkills) {
             return options.listSkills(params as SkillsListParams);
         }
-        if (method === "thread/read") await options?.beforeThreadRead?.();
+        if (method === "thread/read" && (params as ThreadReadParams).includeTurns) await options?.beforeHistoryRead?.();
         if (method === "thread/list" && options?.threadList) return options.threadList(params as {archived?: boolean; cursor: string | null});
         if (method === "thread/settings/update") await options?.beforeSettingsUpdate?.();
         if (method === "permissionProfile/list") {
@@ -291,14 +288,14 @@ describe('Session lifecycle over ACP v2', () => {
         {operation: "resume", replayFrom: null},
         {operation: "resume", replayFrom: {type: "start"}},
         {operation: "fork", replayFrom: undefined},
-    ] as const)('Fast mode over v2 $operation with replayFrom=$replayFrom', ({operation, replayFrom}) => {
+    ] as const)('Speed over v2 $operation with replayFrom=$replayFrom', ({operation, replayFrom}) => {
         it.each([
             {serviceTier: "fast", enabled: true},
             {serviceTier: "priority", enabled: true},
             {serviceTier: "flex", enabled: false},
             {serviceTier: null, enabled: false},
             {serviceTier: "unknown", enabled: false},
-        ])('restores Fast mode from the app-server tier $serviceTier', async ({serviceTier, enabled}) => {
+        ])('restores the speed from the app-server tier $serviceTier', async ({serviceTier, enabled}) => {
             const {connection} = await connectV2Client({serviceTier});
             closeClient = () => connection.close();
 
@@ -306,8 +303,8 @@ describe('Session lifecycle over ACP v2', () => {
                 sessionId, cwd, ...(replayFrom === undefined ? {} : {replayFrom}),
             });
 
-            await expect(dump(response.configOptions?.find(option => option.configId === FAST_MODE_CONFIG_ID)))
-                .toMatchFileSnapshot(`data/session-lifecycle-v2-fast-mode-${enabled ? "on" : "off"}.json`);
+            await expect(dump(response.configOptions?.find(option => option.configId === SPEED_CONFIG_ID)))
+                .toMatchFileSnapshot(`data/session-lifecycle-v2-speed-${enabled ? "fast" : "standard"}.json`);
         });
     });
 
@@ -327,7 +324,7 @@ describe('Session lifecycle over ACP v2', () => {
             const response = await connection.agent.request(acpV2.methods.agent.session.resume, {sessionId, cwd, replayFrom});
 
             expect(response.configOptions).toEqual(preview.configOptions);
-            expect(response.configOptions?.find(option => option.configId === FAST_MODE_CONFIG_ID)?.currentValue).toBe(true);
+            expect(response.configOptions?.find(option => option.configId === SPEED_CONFIG_ID)?.currentValue).toBe("fast");
             expect(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID)?.currentValue)
                 .toBe("permission-profile:dev");
         },
@@ -814,7 +811,7 @@ describe('Session lifecycle over ACP v2', () => {
         const {connection, updates, emit} = await connectV2Client({
             replayTurns,
             thread: {name: "Before replay"},
-            beforeThreadRead: async () => { readStarted(); await readGate; },
+            beforeHistoryRead: async () => { readStarted(); await readGate; },
         });
         closeClient = () => connection.close();
 

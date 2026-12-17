@@ -145,6 +145,13 @@ export function textResponse(...chunks: string[]): string {
     ]);
 }
 
+/** The server-side compaction OpenAI answers a `compaction_trigger` with: one opaque `compaction` item. */
+export function compactionResponse(encryptedContent: string): string {
+    return wrap(nextId(), [
+        {type: "response.output_item.done", output_index: 0, item: {type: "compaction", id: `cmp_${nextId()}`, encrypted_content: encryptedContent}},
+    ]);
+}
+
 /** The model calls the shell tool `exec_command` with `args` (e.g. `{cmd: "echo hi"}`). */
 export function execCommandResponse(callId: string, args: object): string {
     return functionCallResponse(callId, "exec_command", args);

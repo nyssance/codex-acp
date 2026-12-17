@@ -1,4 +1,5 @@
 import type {CodexAppServerClient} from "../../CodexAppServerClient";
+import type {ThreadItemsListResponse, ThreadTurnsListResponse} from "../../HistoryPages";
 import type {GetAuthStatusParams} from "../../app-server/GetAuthStatusParams";
 import type {GetAuthStatusResponse} from "../../app-server/GetAuthStatusResponse";
 import type {
@@ -7,9 +8,7 @@ import type {
     ThreadReadParams,
     ThreadReadResponse,
     ThreadTurnsListParams,
-    ThreadTurnsListResponse,
     ThreadItemsListParams,
-    ThreadItemsListResponse,
 } from "../../app-server/v2";
 
 /** A view of the current upstream app-server, never a second process or connection. */

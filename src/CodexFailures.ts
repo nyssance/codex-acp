@@ -91,6 +91,7 @@ const STRING_CODEX_ERROR_CATEGORIES: Partial<Record<string, CodexFailureKind>> =
     rateLimitExceeded: "rate_limited",
     flexUnavailable: "provider_error",
     serverOverloaded: "overloaded",
+    modelNotFound: "provider_error",
     cyberPolicy: "policy_denied",
     bioPolicy: "policy_denied",
     misalignmentPolicyViolation: "policy_denied",
@@ -115,7 +116,17 @@ export function httpStatusCode(error: CodexErrorInfo | null): number | null {
     if (error === null || typeof error !== "object") return null;
     const details: unknown = Object.values(error)[0];
     if (details === null || typeof details !== "object" || !("httpStatusCode" in details)) return null;
-    return typeof details.httpStatusCode === "number" ? details.httpStatusCode : null;
+    const status = details.httpStatusCode;
+    return typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
+}
+
+/** Codex permits arbitrary provider data here. Only expose known codes and HTTP status. */
+export function safeCodexErrorInfo(info: CodexErrorInfo | null): CodexErrorInfo | null {
+    if (typeof info === "string") return Object.hasOwn(STRING_CODEX_ERROR_CATEGORIES, info) ? info : null;
+    if (!info) return null;
+    const kind = Object.keys(info)[0];
+    if (!kind || STRUCTURED_CODEX_ERROR_CATEGORIES[kind] !== "transport_lost") return null;
+    return {[kind]: {httpStatusCode: httpStatusCode(info)}} as CodexErrorInfo;
 }
 
 export function isAuthenticationRequired(error: CodexErrorInfo | null): boolean {

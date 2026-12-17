@@ -14,7 +14,6 @@ import {isRewindableThread} from "./SessionRewind";
 
 export type SessionForkDependencies = {
     codexClient: CodexAppServerClient;
-    refreshSkills(cwd: string, additionalDirectories: string[]): Promise<void>;
     createSessionConfig(
         cwd: string,
         additionalDirectories: string[],
@@ -40,7 +39,6 @@ export async function forkSession(
     instructions?: SessionInstructions,
     sourceMode?: AgentMode,
 ): Promise<SessionMetadata> {
-    await dependencies.refreshSkills(request.cwd, additionalDirectories);
     const lastTurnId = await resolveForkTurnId(request, dependencies);
     const {config, skippedMcpServers, defaultPermissionProfileId: _defaultPermissionProfileId, ...permissionProfileMetadata} = await dependencies.createSessionConfig(
         request.cwd,
@@ -55,7 +53,10 @@ export async function forkSession(
         cwd: request.cwd,
         runtimeWorkspaceRoots: [request.cwd, ...additionalDirectories],
         ...(sourceMode && {
-            permissions: sourceMode.codexProfileId,
+            // The :workspace profile ignores the workspace's sandbox_workspace_write settings.
+            ...(sourceMode.sandboxMode === "workspace-write" && permissionProfileMetadata.workspaceWritePolicy
+                ? {sandbox: sourceMode.sandboxMode}
+                : {permissions: sourceMode.codexProfileId}),
             approvalPolicy: sourceMode.approvalPolicy,
             approvalsReviewer: sourceMode.approvalsReviewer,
         }),

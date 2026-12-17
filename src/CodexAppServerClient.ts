@@ -1,4 +1,5 @@
 import type {ThreadSettingsUpdateParams} from "./app-server/v2/ThreadSettingsUpdateParams";
+import type {ThreadItemsListResponse, ThreadTurnsListResponse} from "./HistoryPages";
 import {type MessageConnection, RequestType} from "vscode-jsonrpc/node";
 import {AppServerConnectionLostError, ConnectionLoss} from "./app-server-recovery/ConnectionLoss";
 import {explainCodexError} from "./CodexErrorExplanations";
@@ -47,7 +48,7 @@ import type {
     PermissionProfileListResponse,
     ReviewStartParams,
     ReviewStartResponse,
-    SkillsExtraRootsSetParams,
+    SelectedCapabilityRoot,
     SkillsListParams,
     SkillsListResponse,
     ThreadGoal,
@@ -80,11 +81,9 @@ import type {
     ThreadReadParams,
     ThreadReadResponse,
     ThreadTurnsListParams,
-    ThreadTurnsListResponse,
     ThreadItem,
     ThreadItemEntry,
     ThreadItemsListParams,
-    ThreadItemsListResponse,
     Turn,
     ThreadResumeParams,
     ThreadResumeResponse,
@@ -705,7 +704,7 @@ export class CodexAppServerClient {
         this.staleTurnIds.set(threadId, threadStaleTurns);
     }
 
-    async threadStart(params: ThreadStartParams): Promise<ExperimentalThreadStartResponse> {
+    async threadStart(params: ExperimentalThreadStartParams): Promise<ExperimentalThreadStartResponse> {
         return await this.sendRequest({ method: "thread/start", params: params });
     }
 
@@ -748,11 +747,11 @@ export class CodexAppServerClient {
     }
 
     async threadTurnsList(params: ThreadTurnsListParams): Promise<ThreadTurnsListResponse> {
-        return await this.sendRequest({method: "thread/turns/list", params});
+        return await this.sendRequest({method: "thread/turns/list", params}) as ThreadTurnsListResponse;
     }
 
     async threadItemsList(params: ThreadItemsListParams): Promise<ThreadItemsListResponse> {
-        return await this.sendRequest({method: "thread/items/list", params});
+        return await this.sendRequest({method: "thread/items/list", params}) as ThreadItemsListResponse;
     }
 
     /** The turns of a thread in pages, from the first page. See {@link historyPages}. */
@@ -1106,10 +1105,6 @@ export class CodexAppServerClient {
 
     async listPermissionProfiles(params: PermissionProfileListParams): Promise<PermissionProfileListResponse> {
         return await this.sendRequest({ method: "permissionProfile/list", params });
-    }
-
-    async skillsExtraRootsSet(params: SkillsExtraRootsSetParams): Promise<void> {
-        return await this.sendRequest({ method: "skills/extraRoots/set", params });
     }
 
     async listSkills(params: SkillsListParams): Promise<SkillsListResponse> {
@@ -1534,6 +1529,9 @@ type ExperimentalPermissionParams = {
     runtimeWorkspaceRoots?: string[] | null;
 };
 
+export type ExperimentalThreadStartParams = ThreadStartParams & ExperimentalPermissionParams & {
+    selectedCapabilityRoots?: SelectedCapabilityRoot[] | null;
+};
 export type ExperimentalThreadResumeParams = ThreadResumeParams & ExperimentalPermissionParams;
 export type ExperimentalTurnStartParams = TurnStartParams & ExperimentalPermissionParams;
 

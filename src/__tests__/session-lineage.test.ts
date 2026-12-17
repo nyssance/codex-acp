@@ -1,5 +1,6 @@
 import {expect, test} from "vitest";
-import type {ThreadTurnsListParams, ThreadTurnsListResponse, ThreadTurnsListTurn} from "../app-server/v2";
+import type {ThreadTurnsListParams} from "../app-server/v2";
+import type {ThreadTurnsListResponse, ThreadTurnsListTurn} from "../HistoryPages";
 import {readSessionLineage} from "../alwith/sessionLineage";
 
 function history(threads: Record<string, string[]>) {

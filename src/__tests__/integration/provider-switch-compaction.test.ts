@@ -5,7 +5,7 @@ import {legacySetSessionModel} from "../../AcpExtensions";
 import {AgentMode} from "../../AgentMode";
 import {createSpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {agentText, describeIntegration, INTEGRATION_MODEL_ID, sendPrompt} from "./integration-fixture";
-import {startMockResponsesServer, textResponse} from "./mock-responses-server";
+import {compactionResponse, startMockResponsesServer, textResponse} from "./mock-responses-server";
 
 const GATEWAY_MODEL = "gpt-5.6-terra";
 
@@ -136,8 +136,10 @@ describeIntegration("integration: compaction after a thread moves from a gateway
             await agent.connection.request(acp.methods.agent.authenticate, {methodId: "api-key", _meta: {"api-key": {apiKey: "sk-test-not-real"}}});
             const {sessionId} = await agent.createSession();
             await legacySetSessionModel(agent.connection, {sessionId, modelId: INTEGRATION_MODEL_ID.toString()});
-            // This endpoint answers a compaction request with text, as one that cannot compact this history.
-            openai.setResponseHandler(() => textResponse("native answer"));
+            // OpenAI compacts on the server. Since Codex 0.178 a compaction answered with anything else fails the turn.
+            const isCompaction = (request: unknown) =>
+                ((request as {input?: Array<{type?: unknown}>}).input ?? []).at(-1)?.type === "compaction_trigger";
+            openai.setResponseHandler(request => isCompaction(request) ? compactionResponse("OPENAI-COMPACTION") : textResponse("native answer"));
             gateway.setResponseHandler(request =>
                 (request as {model?: unknown}).model === GATEWAY_MODEL
                     ? textResponse(inputTexts(request).at(-1)!.startsWith("You are performing a CONTEXT CHECKPOINT COMPACTION") ? "HANDOFF-SUMMARY" : "gateway answer")
