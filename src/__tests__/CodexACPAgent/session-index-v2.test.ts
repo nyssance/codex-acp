@@ -141,7 +141,7 @@ async function connectV2Client(
             checkV2SessionUpdate(ctx.params.update);
             updates.push(ctx.params);
         })
-        .onNotification(SESSION_LIST_CHANGES_METHOD, z.object({}).passthrough(), (ctx) => {
+        .onNotification(SESSION_LIST_CHANGES_METHOD, z.object({}).loose(), (ctx) => {
             listChanges.push(ctx.params);
         })
         .connect(acp.ndJsonStream(clientToAgent.writable, agentToClient.readable));

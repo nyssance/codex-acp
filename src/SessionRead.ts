@@ -29,7 +29,7 @@ export const sessionReadParamsParser = z.object({
     sessionId: z.string().trim().min(1),
     cwd: z.string().nullable().optional(),
     _meta: z.record(z.string(), z.unknown()).nullable().optional(),
-}).passthrough();
+}).loose();
 
 export function parseSessionReadParams(params: Record<string, unknown>): SessionReadRequest {
     const parsed = sessionReadParamsParser.safeParse(params);

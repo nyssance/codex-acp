@@ -135,11 +135,11 @@ export const sessionBatchGetParamsParser = z.strictObject({
 export const sessionRenameParamsParser = z.object({
     sessionId: z.string(),
     title: z.string(),
-}).passthrough();
+}).loose();
 
 export const sessionArchiveParamsParser = z.object({
     sessionId: z.string(),
-}).passthrough();
+}).loose();
 
 /** The params of `_session/list/subscribe` and `_session/list/unsubscribe`, which the service validates. */
 export const sessionListSubscriptionParamsParser = z.preprocess(

@@ -41,34 +41,34 @@ const providersModelsParamsParser = z.preprocess(
 const legacySetSessionModelParamsParser = z.object({
     sessionId: z.string(),
     modelId: z.string(),
-}).passthrough();
+}).loose();
 
 const sessionSteerParamsParser = z.object({
     sessionId: z.string(),
     prompt: z.array(z.any()),
-}).passthrough();
+}).loose();
 
 const sessionRewindParamsParser = z.object({
     sessionId: z.string(),
     cursorId: z.string(),
-}).passthrough();
+}).loose();
 
 const goalControlParamsParser = z.discriminatedUnion("action", [
     z.object({
         sessionId: z.string(),
         action: z.literal("set"),
         objective: z.string().trim().min(1),
-    }).passthrough(),
+    }).loose(),
     z.object({
         sessionId: z.string(),
         action: z.enum(["pause", "resume", "clear"]),
-    }).passthrough(),
+    }).loose(),
 ]);
 
 const asyncTaskStopParamsParser = z.object({
     sessionId: z.string().trim().min(1),
     asyncTaskId: z.string().trim().min(1),
-}).passthrough();
+}).loose();
 
 const hooksListParamsParser = z.object({cwd: z.string().trim().min(1)});
 const hooksTrustParamsParser = z.object({
