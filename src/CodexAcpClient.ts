@@ -1349,11 +1349,7 @@ export class CodexAcpClient {
         thread: Thread,
     ): Promise<ResumedThread> {
         const {threadId} = params;
-        // Hosts declare their MCP servers on every resume. Servers that cannot be applied now leave the thread
-        // as it is loaded, and the next resume of the idle, persisted session applies them.
-        const keepLoaded = setting === "mcpServers";
         if (thread.status.type !== "idle" || thread.path === null) {
-            if (keepLoaded) return this.resumeThread(params);
             throw acp.RequestError.invalidParams(
                 undefined,
                 `Changing ${setting} requires an idle, persisted session. Finish the turn or create a new session`,
@@ -1361,7 +1357,6 @@ export class CodexAcpClient {
         }
         const terminals = await this.codexClient.threadBackgroundTerminalsList({threadId, limit: 1});
         if (terminals.data.length > 0) {
-            if (keepLoaded) return this.resumeThread(params);
             throw RequestError.invalidParams(undefined, `Cannot change ${setting} while background terminals are running`);
         }
         // A start response contains a planned rollout path even before the file exists.
@@ -1369,7 +1364,6 @@ export class CodexAcpClient {
             await this.codexClient.threadTurnsList({threadId, limit: 1, itemsView: "notLoaded"});
         } catch (error) {
             if (!isMissingRolloutError(error) && !isThreadNotMaterializedError(error)) throw error;
-            if (keepLoaded) return this.resumeThread(params);
             throw RequestError.invalidParams(undefined, `Changing ${setting} requires a persisted session. Create a new session instead`);
         }
         // Subscribed threads ignore resume overrides. Idle, detached threads can be rebuilt.
@@ -1388,7 +1382,7 @@ export class CodexAcpClient {
                 });
                 throw error;
             });
-            if (!unloaded && !keepLoaded) {
+            if (!unloaded) {
                 throw RequestError.invalidParams(
                     undefined,
                     `Codex kept the existing thread loaded and ignored ${setting}. Retry when idle`,

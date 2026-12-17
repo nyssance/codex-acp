@@ -211,14 +211,13 @@ describe("_session/rewind", () => {
             expect(revertParams).toEqual([]);
         });
 
-        it("while a native subagent runs", async () => {
+        it("while a native subagent runs, also blocking an MCP reload", async () => {
             await connect();
             vi.spyOn(client.agent.getSessionState(sessionId).subagents, "hasOutstanding").mockReturnValue(true);
 
             await expect(rewind("before:turn-2")).resolves.toEqual({rewound: false, reason: "backgroundWork"});
-            // Upstream also rejects a resume that declares MCP servers here. The fork lets a host attach to a busy
-            // session and keeps the servers the session runs with (docs/ALWITH-MIGRATION.md).
-            await expect(client.request("session/resume", {sessionId, cwd: "/workspace", mcpServers})).resolves.toBeDefined();
+            await expect(client.request("session/resume", {sessionId, cwd: "/workspace", mcpServers}))
+                .rejects.toMatchObject({code: -32602});
 
             expect(revertParams).toEqual([]);
         });

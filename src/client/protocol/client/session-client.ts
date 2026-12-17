@@ -332,7 +332,7 @@ export class SessionClient<State extends ClientState = ClientState> {
 
     /** A session created as a draft that has not carried a message yet. */
     isDraft(id: string): boolean {
-        return this.state.drafts[id] === true;
+        return this.state.drafts[id] ?? false;
     }
 
     // ── Connection ──
@@ -699,7 +699,7 @@ export class SessionClient<State extends ClientState = ClientState> {
 
     /** A listed row a refresh must keep even when the agent's list lacks it: an attached fork the agent has not indexed yet. */
     protected keepUnlisted(item: SessionSummary): boolean {
-        return !item.archived && item.forkedFromId != null && this.state.sessions[item.sessionId]?.attached === true;
+        return !item.archived && item.forkedFromId != null && (this.state.sessions[item.sessionId]?.attached ?? false);
     }
 
     protected listSession(summary: SessionSummary): void {
@@ -1318,7 +1318,7 @@ export class SessionClient<State extends ClientState = ClientState> {
      */
     refreshAuthStatus(): void {
         const agent = this.agent;
-        if (agent === null || !agent.initialized.capabilities?.auth?.status) return;
+        if (!agent?.initialized.capabilities?.auth?.status) return;
         const generation = this.authStatusGeneration;
         void agent.request("auth/status", {}).then(
             status => status as acp.AuthStatusResponse,

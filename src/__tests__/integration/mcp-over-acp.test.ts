@@ -178,8 +178,8 @@ describeIntegration("integration: MCP-over-ACP", () => {
             const resume = (mcpServers: acp.McpServer[]) => request("session/resume", {
                 sessionId, cwd, mcpServers, _meta: {mcpStartupAwaitTimeoutMs: 10_000},
             });
-            // Upstream rejects a resume before the first user message here. The fork keeps such a session as it is
-            // loaded, which mcp-over-acp-loaded-resume.test.ts covers.
+            // Before the first user message Codex has no saved thread to reopen.
+            await expect(resume([])).rejects.toMatchObject({code: -32602, message: expect.stringContaining("mcpServers")});
             mock.enqueue(textResponse("OK"));
             await session.prompt("Persist this session");
             if ("readTextUntilIdle" in session) await session.readTextUntilIdle();

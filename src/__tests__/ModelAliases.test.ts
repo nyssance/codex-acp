@@ -105,7 +105,7 @@ it.each([undefined, null])("reviews a gateway model with itself when its catalog
             slug: "native:native-model",
         });
         expect(JSON.parse(readFileSync(base, "utf8"))).toEqual({
-            models: [native, JSON.parse(JSON.stringify(provider))],
+            models: [native, structuredClone(provider)],
         });
     } finally {
         aliases.close();

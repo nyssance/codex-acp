@@ -1498,12 +1498,9 @@ export class CodexAcpServer {
         const pending = this.existingSessionOpens.get(sessionId) ?? {count: 0};
         // A server can change its tools even if the client repeats the same declaration.
         const refreshMcp = request.mcpServers?.length || previous?.mcpServers.length;
-        const busy = pending.count || this.hasTurnWork(sessionId) || previous?.subagents.hasOutstanding();
-        // Hosts declare their MCP servers on every resume, also to attach to a running session: a busy session
-        // keeps the servers it runs with, and the next resume of the idle session applies them.
-        const reload = changesSystemPrompt(request, previous?.instructions) ? "systemPrompt" : refreshMcp && !busy ? "mcpServers" : null;
+        const reload = changesSystemPrompt(request, previous?.instructions) ? "systemPrompt" : refreshMcp ? "mcpServers" : null;
         if (reload) {
-            if (busy) {
+            if (pending.count || this.hasTurnWork(sessionId) || previous?.subagents.hasOutstanding()) {
                 throw RequestError.invalidParams(undefined, `Cannot change ${reload} while session work is in progress. Retry when idle`);
             }
             pending.reload = reload;
@@ -3671,11 +3668,10 @@ export class CodexAcpServer {
                     cwd: session.cwd,
                     additionalDirectories: session.additionalDirectories,
                     mcpServers: session.mcpServers ?? [],
-                    _meta: {
-                        alwith: {
-                            model: selections.get(session.sessionId) ?? ModelId.fromString(session.currentModelId).model,
-                        },
-                    },
+                    configOptions: [{
+                        configId: MODEL_CONFIG_ID,
+                        value: selections.get(session.sessionId) ?? ModelId.fromString(session.currentModelId).model,
+                    }],
                 };
                 let resumed: SessionMetadata | null = null;
                 const resume = async (onSubscribed?: () => void) => {
@@ -3836,11 +3832,7 @@ export class CodexAcpServer {
                     const metadata = await client.resumeSession(
                         {
                             sessionId: session.sessionId,
-                            _meta: {
-                                alwith: {
-                                    model: ModelId.fromString(session.currentModelId).model,
-                                },
-                            },
+                            configOptions: [{configId: MODEL_CONFIG_ID, value: ModelId.fromString(session.currentModelId).model}],
                             cwd: session.cwd,
                             additionalDirectories: session.additionalDirectories,
                             mcpServers: session.mcpServers ?? [],

@@ -118,8 +118,7 @@ describeIntegration("integration: session close background cleanup", () => {
             const addServer = () => agent.request(methods.session.resume, {
                 sessionId, cwd, mcpServers: [{type: "http", name: "extra", url: "http://127.0.0.1:1/mcp"}],
             });
-            // Upstream rejects new servers while background terminals run; the fork keeps the session as it is loaded.
-            await addServer();
+            await expect(addServer()).rejects.toMatchObject({code: -32602, message: expect.stringContaining("background terminals")});
             const beforeResume = updates.length;
             await agent.request(methods.session.resume, {sessionId, cwd});
             await vi.waitFor(() => {
@@ -138,8 +137,7 @@ describeIntegration("integration: session close background cleanup", () => {
             mock.setResponseHandler(() => { modelWaiting = true; return heldResponse; });
             await agent.request(methods.session.prompt, {sessionId, prompt: [{type: "text", text: "Keep working in the foreground"}]});
             await vi.waitFor(() => expect(modelWaiting).toBe(true));
-            // Upstream rejects new servers during foreground work; the fork keeps the session as it is loaded.
-            await addServer();
+            await expect(addServer()).rejects.toMatchObject({code: -32602, message: expect.stringContaining("in progress")});
             const foregroundStart = updates.length;
             expect(pids.every(pid => processStatus(pid).running)).toBe(true);
             await agent.request(methods.terminal.cancel, {sessionId, terminalId: first!.terminalId});

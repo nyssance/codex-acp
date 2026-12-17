@@ -83,6 +83,6 @@ export async function readFramedHistoryPage(sessionId: string, cwd: string, curs
         turnIds.push(turn.turnId);
         window.turns.shift();
     }
-    return {session: projectHistoryTurns(sessionId, cwd, window.title, turns.reverse()), turnIds,
+    return {session: projectHistoryTurns(sessionId, cwd, window.title, turns.toReversed()), turnIds,
         cursor: window.turns.length || window.nextTurnCursor ? JSON.stringify(window) : null};
 }

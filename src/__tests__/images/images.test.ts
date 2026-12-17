@@ -29,12 +29,10 @@ describe("authenticated image capability", () => {
     test("uses the account auth owner, routes edits and returns media without credentials", async () => {
         const codex = fixture();
         request.mockResolvedValue(
-            new Response(
-                JSON.stringify({
-                    data: [{b64_json: "aGVsbG8="}],
-                    output_format: "png",
-                }),
-            ),
+            Response.json({
+                data: [{b64_json: "aGVsbG8="}],
+                output_format: "png",
+            }),
         );
         const result = await generateImage(codex as unknown as AppServerClient, {
             prompt: "Make it blue",
@@ -73,7 +71,7 @@ describe("authenticated image capability", () => {
         [{detail: "Account image quota exceeded"}, "Account image quota exceeded"],
     ])("preserves the service rejection without retrying: %j", async (body, message) => {
         request.mockResolvedValue(
-            new Response(JSON.stringify(body), {
+            Response.json(body, {
                 status: 400,
                 headers: {"x-request-id": "image-request"},
             }),
@@ -85,10 +83,10 @@ describe("authenticated image capability", () => {
     });
     test("never forwards an echoed credential or image data", async () => {
         request.mockResolvedValue(
-            new Response(
-                JSON.stringify({
+            Response.json(
+                {
                     error: {message: "private-token Bearer other-secret data:image/png;base64,aGVsbG8="},
-                }),
+                },
                 {status: 400},
             ),
         );
@@ -192,7 +190,7 @@ describe("authenticated image capability", () => {
     });
     test("discards media when the account changed in flight", async () => {
         const codex = fixture();
-        request.mockResolvedValue(new Response(JSON.stringify({data: [{b64_json: "aGVsbG8="}]})));
+        request.mockResolvedValue(Response.json({data: [{b64_json: "aGVsbG8="}]}));
         codex.accountRead
             .mockResolvedValueOnce({
                 account: {type: "chatgpt"},

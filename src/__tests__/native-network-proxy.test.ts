@@ -9,7 +9,7 @@ import {ResponsesProxy} from "../alwith/codex/responsesProxy";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
-    for (const close of cleanup.splice(0).reverse()) close();
+    for (const close of cleanup.splice(0).toReversed()) close();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
 });
