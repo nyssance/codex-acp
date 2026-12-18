@@ -13,7 +13,7 @@ A change in an upstream-owned file that fits none of them is a defect: upstream-
 ## Base and tooling
 
 - Upstream base: 2.16.1 (`39db6945`).
-- Dependencies: ACP SDK 2.15 (upstream: 2.15) and Codex 0.178.0, the same as upstream. `src/app-server` is generated from Codex 0.178.0 with `bun run generate-types` (experimental API included) and not edited by hand. The experimental schema types history pages with deferred images; the adapter never asks for them, and `src/HistoryPages.ts` holds the page types it reads.
+- Dependencies: ACP SDK 2.15 (upstream: 2.15) and Codex 0.179.0 (upstream: 0.178.0). `src/app-server` is generated from Codex 0.179.0 with `bun run generate-types` (experimental API included) and not edited by hand. The experimental schema types history pages with deferred images; the adapter never asks for them, and `src/HistoryPages.ts` holds the page types it reads.
 - Bun is the package manager; `bun.lock` is the lockfile. The package version, name and release workflow are the fork's own; upstream's release-please files are not kept.
 - Formatting matches upstream. No formatter runs on this repository (see `AGENTS.md`).
 - Upstream merges land on `main` through reviewed merges that keep upstream ancestry.
