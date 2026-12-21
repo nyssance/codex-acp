@@ -1866,6 +1866,9 @@ export class CodexAcpClient {
         const additionalContext = applicationContextOf(request._meta);
         const effort = modelId.effort as ReasoningEffort | null; //TODO remove unsafe conversion
         const retryTrigger = (request._meta?.["alwith"] as {retryTrigger?: unknown} | undefined)?.retryTrigger;
+        // Codex treats configured writable roots as workspace roots, and a managed profile allowlist rejects
+        // writable roots outside them. See docs/permissions.md.
+        const writableRoots = agentMode?.sandboxPolicy?.type === "workspaceWrite" ? agentMode.sandboxPolicy.writableRoots : [];
         return await this.runPromptTurn({
             ...(retryTrigger === "capacity_retry_manual" || retryTrigger === "capacity_retry_automatic"
                 ? {turnTrigger: retryTrigger}
@@ -1874,7 +1877,7 @@ export class CodexAcpClient {
             input,
             ...(additionalContext !== undefined ? {additionalContext} : {}),
             // A live resume can keep old roots. Send the current set separately from persistent write grants.
-            runtimeWorkspaceRoots: [cwd, ...additionalDirectories],
+            runtimeWorkspaceRoots: [...new Set([cwd, ...additionalDirectories, ...writableRoots])],
             ...(agentMode && {approvalPolicy: agentMode.approvalPolicy, approvalsReviewer: agentMode.approvalsReviewer}),
             ...(agentMode?.sandboxPolicy && {sandboxPolicy: agentMode.sandboxPolicy}),
             ...(agentMode?.permissionProfileId && {permissions: agentMode.permissionProfileId}),

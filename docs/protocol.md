@@ -30,7 +30,7 @@ model work disclosures. Other command sources keep their existing presentation.
 
 A restored thread keeps the permissions Codex resolves for it until a mode is
 selected; the mode shown is the built-in preset or profile they correspond to
-([permission-profiles.md](permission-profiles.md)). A client that wants another
+([permissions.md](permissions.md)). A client that wants another
 mode sends it as the `mode` entry of the setup request's `configOptions`.
 
 ## Model transport diagnostics
