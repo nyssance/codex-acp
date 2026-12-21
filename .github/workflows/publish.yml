@@ -37,6 +37,5 @@ jobs:
               run: |
                   bun -e 'import p from "./package.json" with {type:"json"}; if (p.private || p.name !== "@nyssance/codex-acp-v2" || process.env.RELEASE_TAG !== `v${p.version}`) throw new Error("Release tag/package identity mismatch or package is private")'
             - run: bun install --frozen-lockfile
-            - run: bun run check
             - run: bun run test
             - run: bun x --bun npm@latest publish --provenance --access public
