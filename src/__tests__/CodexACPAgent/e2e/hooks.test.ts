@@ -54,7 +54,7 @@ describe.skipIf(process.env["RUN_E2E_TESTS"] !== "true")("ACP hook review", () =
                 clientInfo: {name: "codex-hook-test", title: null, version: "1"},
                 capabilities: {experimentalApi: true, requestAttestation: false},
             });
-            connection.connection.sendNotification("initialized", {});
+            await connection.connection.sendNotification("initialized", {});
             expect(await userHook()).toMatchObject({command: "echo user", trustStatus: "untrusted"});
 
             const hooks = (await listCodexHooks(client, home)).hooks;

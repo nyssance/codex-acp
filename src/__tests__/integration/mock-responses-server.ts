@@ -53,7 +53,7 @@ export async function startMockResponsesServer(): Promise<MockResponsesServer> {
     const server = http.createServer((req, res) => {
         let body = "";
         req.on("data", (chunk) => body += chunk);
-        req.on("end", async () => {
+        req.on("end", () => void (async () => {
             requestCount++;
             const parsed = parseBody(body);
             requests.push(parsed);
@@ -82,7 +82,7 @@ export async function startMockResponsesServer(): Promise<MockResponsesServer> {
                 res.writeHead(next.status, {"content-type": "application/json"});
                 res.end(JSON.stringify(next.body));
             }
-        });
+        })());
     });
     await new Promise<void>((resolve, reject) => {
         server.once("error", reject);

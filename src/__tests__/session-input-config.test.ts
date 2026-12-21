@@ -68,9 +68,9 @@ describe("Codex-owned session input configuration", () => {
     it("allows an unmaterialized loaded draft, but never hides an unknown thread", async () => {
         const f = fixture();
         f.request.mockRejectedValue(Object.assign(new Error("thread not found"), {code: -32602}));
-        vi.mocked(f.client.threadRead).mockResolvedValue({thread: {id: "draft"}} as never);
+        vi.spyOn(f.client, "threadRead").mockResolvedValue({thread: {id: "draft"}} as never);
         expect((await readSessionInputConfig(f.client, "draft")).inputConfig).toBeNull();
-        vi.mocked(f.client.threadRead).mockRejectedValue(new Error("unknown thread"));
+        vi.spyOn(f.client, "threadRead").mockRejectedValue(new Error("unknown thread"));
         await expect(readSessionInputConfig(f.client, "deleted")).rejects.toThrow("unknown thread");
     });
 });

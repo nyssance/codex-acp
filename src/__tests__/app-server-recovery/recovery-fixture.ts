@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {vi} from "vitest";
+import {type Mock, vi} from "vitest";
 import {CodexAcpServer, type CodexProcessState} from "../../CodexAcpServer";
 import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
@@ -103,7 +103,7 @@ export interface RecoveryFixture {
     current(): FakeAppServer;
     /** The arguments and the added environment of every app-server that the supervisor started. */
     launches: Array<{args: string[], env: Record<string, string>}>;
-    acp: {notify: ReturnType<typeof vi.fn>, request: ReturnType<typeof vi.fn>};
+    acp: {notify: Mock<(...args: any[]) => Promise<unknown>>, request: Mock<(...args: any[]) => Promise<unknown>>};
     updates(): Array<{sessionId: string, update: Record<string, unknown>}>;
     /** Per-method answers of every app-server (also of later ones); return undefined to leave a request pending. */
     answers: Map<string, (params: unknown, server: FakeAppServer) => unknown>;

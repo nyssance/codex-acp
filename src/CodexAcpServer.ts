@@ -5117,7 +5117,7 @@ export class CodexAcpServer {
         if (request.configOptions?.length) await this.applyInitialConfigOptions(sessionState, request.configOptions, settleTrackerReady);
 
         if (requestedMcpServers.length > 0) {
-            this.peer.mcpStartup.begin(sessionId, requestedMcpServers, mcpServerStartupVersion, {
+            void this.peer.mcpStartup.begin(sessionId, requestedMcpServers, mcpServerStartupVersion, {
                 publish: true,
                 skippedServers: sessionMetadata.skippedMcpServers,
                 failures: sessionMetadata.mcpStartupFailures,

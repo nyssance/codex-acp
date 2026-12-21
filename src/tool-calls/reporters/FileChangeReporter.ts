@@ -94,7 +94,7 @@ function createPatchContent(change: FileUpdateChange, diffPatch: DiffPatchFormat
                 return createUpdateFileContent(change, change.kind.move_path, supportsDiffPatch);
         }
     } catch (error) {
-        logger.log(`Error processing file update change: ${error}`);
+        logger.log(`Error processing file update change: ${String(error)}`);
         return [];
     }
 }

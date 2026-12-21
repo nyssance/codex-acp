@@ -103,7 +103,7 @@ describe("CodexACPAgent - list sessions", () => {
         };
         const response = await codexAcpAgent.listSessions(params);
 
-        expect(codexAppServerClient.threadList).toHaveBeenCalledWith(expect.objectContaining({
+        expect(vi.spyOn(codexAppServerClient, "threadList")).toHaveBeenCalledWith(expect.objectContaining({
             sortKey: "recency_at",
             sourceKinds: [
                 "cli",
@@ -137,7 +137,7 @@ describe("CodexACPAgent - list sessions", () => {
         const response = await fixture.getCodexAcpAgent().listSessions({cwd: "/repo/project", cursor: null});
 
         expect(response.sessions).toEqual([]);
-        expect(codexAppServerClient.threadList).toHaveBeenCalledTimes(1);
+        expect(vi.spyOn(codexAppServerClient, "threadList")).toHaveBeenCalledTimes(1);
     });
 
     it("normalizes Windows cwd filters before comparing absolute paths", async () => {

@@ -37,7 +37,7 @@ describe("a session that cannot continue on the current model provider", () => {
             const {agent, appServer} = createFixture(codexError);
             const error = await agent[method]({sessionId, cwd: "/test/cwd", mcpServers: []}).catch(e => e);
             results[name] = {code: error.code, message: error.message, data: error.data};
-            expect(appServer.threadResume).toHaveBeenCalledWith(expect.objectContaining({modelProvider: "openai"}));
+            expect(vi.spyOn(appServer, "threadResume")).toHaveBeenCalledWith(expect.objectContaining({modelProvider: "openai"}));
             expect(() => agent.getSessionState(sessionId)).toThrow(`Session ${sessionId} not found`);
         }
         await expect(`${JSON.stringify(results, null, 2)}\n`)

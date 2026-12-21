@@ -31,7 +31,7 @@ describe.each([1, 2] as const)('Background tasks on ACP v%s', version => {
         const {session, updates} = sessionForVersion(version, "root");
         const list = vi.fn<() => Promise<ThreadBackgroundTerminalsListResponse>>();
         const appServer = {threadBackgroundTerminalsList: list,
-            backgroundTerminalPages: CodexAppServerClient.prototype.backgroundTerminalPages} as unknown as CodexAppServerClient;
+            backgroundTerminalPages(threadId: string) { return CodexAppServerClient.prototype.backgroundTerminalPages.call(this as unknown as CodexAppServerClient, threadId); }} as unknown as CodexAppServerClient;
         const tasks = new CodexBackgroundTasks(version === 1, "root", appServer, session, version === 2, true);
         return {tasks, list, updates};
     }

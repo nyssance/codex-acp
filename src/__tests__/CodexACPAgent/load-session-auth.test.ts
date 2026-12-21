@@ -51,7 +51,7 @@ async function initialize(fixture: CodexMockTestFixture): Promise<void> {
     for (let round = 0; round < 5; round += 1) {
         await new Promise<void>(resolve => setImmediate(resolve));
     }
-    vi.mocked(fixture.getCodexAppServerClient().accountRead).mockClear();
+    vi.spyOn(fixture.getCodexAppServerClient(), "accountRead").mockClear();
 }
 
 describe("CodexACPAgent - loadSession auth", () => {
@@ -65,11 +65,11 @@ describe("CodexACPAgent - loadSession auth", () => {
         await initialize(fixture);
 
         const load = fixture.getCodexAcpAgent().loadSession({sessionId: SESSION_ID, cwd: "/test/project", mcpServers: []});
-        await vi.waitFor(() => expect(appServer.threadResume).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(vi.spyOn(appServer, "threadResume")).toHaveBeenCalledTimes(1));
         answer(SIGNED_IN);
         await load;
 
-        expect(appServer.accountRead).toHaveBeenCalledTimes(1);
+        expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(1);
         expect(fixture.getCodexAcpAgent().getSessionState(SESSION_ID).account).toEqual(SIGNED_IN.account);
     });
 
@@ -85,7 +85,7 @@ describe("CodexACPAgent - loadSession auth", () => {
             .rejects.toMatchObject({code: -32000});
 
         expect(closeSpy).toHaveBeenCalledWith(SESSION_ID);
-        expect(appServer.threadItemsList).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "threadItemsList")).not.toHaveBeenCalled();
         expect(() => fixture.getCodexAcpAgent().getSessionState(SESSION_ID)).toThrow();
     });
 

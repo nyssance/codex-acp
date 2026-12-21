@@ -75,7 +75,7 @@ describe("ACP session delete", () => {
 
         const deletePromise = codexAcpAgent.deleteSession({sessionId});
         await vi.waitFor(() => {
-            expect(codexAcpClient.deleteSession).toHaveBeenCalledWith(sessionId);
+            expect(vi.spyOn(codexAcpClient, "deleteSession")).toHaveBeenCalledWith(sessionId);
         });
 
         await expect(codexAcpAgent.resumeSession({
@@ -97,7 +97,7 @@ describe("ACP session delete", () => {
 
         const deletePromise = codexAcpAgent.deleteSession({sessionId});
         await vi.waitFor(() => {
-            expect(codexAcpClient.deleteSession).toHaveBeenCalledWith(sessionId);
+            expect(vi.spyOn(codexAcpClient, "deleteSession")).toHaveBeenCalledWith(sessionId);
         });
 
         await expect(codexAcpAgent.loadSession({

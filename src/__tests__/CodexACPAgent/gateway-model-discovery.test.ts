@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {
     createCodexMockTestFixture,
@@ -91,10 +91,10 @@ function modelOptionValues(response: Awaited<ReturnType<typeof openSession>>): s
 }
 
 describe("Gateway model discovery (providers/set)", () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<(url: string) => Promise<Response>>;
 
     beforeEach(() => {
-        fetchMock = vi.fn();
+        fetchMock = vi.fn<(url: string) => Promise<Response>>();
         vi.stubGlobal("fetch", fetchMock);
     });
 
@@ -278,7 +278,7 @@ describe("Gateway model discovery (providers/set)", () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(3);
         expect(restart).toHaveBeenCalledOnce();
-        expect(replacement.getCodexAppServerClient().threadResume).toHaveBeenCalledTimes(2);
+        expect(vi.spyOn(replacement.getCodexAppServerClient(), "threadResume")).toHaveBeenCalledTimes(2);
     });
 
     it("gives a session that is being opened the models of a new model list revision", async () => {

@@ -155,7 +155,7 @@ describe("session cursors, live, ACP v2, user message not sent", () => {
     it("announces no cursor before a message that the client does not hold", async () => {
         client = await connectSession(2);
         await runTurn(client, 2, 0, "turn-1");
-        const update = ACPSessionConnection.prototype.update;
+        const update = Object.getOwnPropertyDescriptor(ACPSessionConnection.prototype, "update")!.value as ACPSessionConnection["update"];
         vi.spyOn(ACPSessionConnection.prototype, "update").mockImplementation(function (this: ACPSessionConnection, event, ...rest) {
             if (event.sessionUpdate === "user_message_chunk") return Promise.reject(new Error("connection lost"));
             return update.call(this, event, ...rest);

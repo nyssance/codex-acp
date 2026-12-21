@@ -792,7 +792,7 @@ describe('Session lifecycle over ACP v2', () => {
         const held = new Promise<void>(resolve => { release = resolve; });
         const server = agent() as any;
         const snapshot = server.snapshotSessionStateV2.bind(server);
-        vi.spyOn(server, "snapshotSessionStateV2").mockImplementation(async () => {
+        vi.spyOn(server as {snapshotSessionStateV2: (sessionId: string) => Promise<unknown>}, "snapshotSessionStateV2").mockImplementation(async () => {
             await held;
             await snapshot(sessionId);
         });

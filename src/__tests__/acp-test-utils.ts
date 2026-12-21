@@ -402,7 +402,7 @@ export function createCodexMockTestFixture(
         }
     });
     if (restartCodexClient) {
-        vi.spyOn(baseFixture.getCodexAcpAgent() as any, "restartCodexClient")
+        vi.spyOn(baseFixture.getCodexAcpAgent() as unknown as {restartCodexClient: () => Promise<CodexAcpClient>}, "restartCodexClient")
             .mockImplementation(restartCodexClient);
     }
 

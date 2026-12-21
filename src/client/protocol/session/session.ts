@@ -310,7 +310,7 @@ function rewindCut(session: Session, cursorId: string): number {
         case "after":
             return index + 1;
         default:
-            throw new Error(`Cursor ${cursorId} has the unknown anchor position ${anchor.position}`);
+            throw new Error(`Cursor ${cursorId} has the unknown anchor position ${String(anchor.position)}`);
     }
 }
 

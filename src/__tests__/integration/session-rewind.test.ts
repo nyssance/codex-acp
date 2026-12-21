@@ -81,7 +81,7 @@ describeIntegration("integration: _session/rewind", () => {
             );
             ({sessionId} = await agent.createSession());
             await legacySetSessionModel(agent.connection, {sessionId, modelId: DEFAULT_TEST_MODEL_ID.toString()});
-            console.log(`[rewind real model] ${DEFAULT_TEST_MODEL_ID} thread ${sessionId}`);
+            console.log(`[rewind real model] ${DEFAULT_TEST_MODEL_ID.toString()} thread ${sessionId}`);
             return;
         }
         const server = mock = await startMockResponsesServer();

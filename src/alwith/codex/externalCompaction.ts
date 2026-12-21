@@ -90,7 +90,7 @@ export function compactionResponse(stream: string): string {
         const data = block.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice("data:".length).trimStart()).join("\n");
         if (data && data !== "[DONE]") response.accept(JSON.parse(data));
     }
-    return response.events().map(event => `event: ${event["type"]}\ndata: ${JSON.stringify(event)}\n\n`).join("");
+    return response.events().map(event => `event: ${String(event["type"])}\ndata: ${JSON.stringify(event)}\n\n`).join("");
 }
 
 /**

@@ -61,7 +61,7 @@ describe("Codex hook trust", () => {
 
         await expect(trustCodexHooks(client, cwd, [{key: hook.key, currentHash: hook.currentHash}]))
             .resolves.toBe(true);
-        expect(client.configBatchWrite).toHaveBeenCalledWith({
+        expect(vi.spyOn(client, "configBatchWrite")).toHaveBeenCalledWith({
             edits: [{
                 keyPath: `hooks.state.${JSON.stringify(hook.key)}.trusted_hash`,
                 value: hook.currentHash,
@@ -79,7 +79,7 @@ describe("Codex hook trust", () => {
 
         await expect(trustCodexHooks(client, cwd, [{key: hook.key, currentHash: hook.currentHash}]))
             .rejects.toThrow("changed before trust");
-        expect(client.configBatchWrite).not.toHaveBeenCalled();
+        expect(vi.spyOn(client, "configBatchWrite")).not.toHaveBeenCalled();
     });
 });
 

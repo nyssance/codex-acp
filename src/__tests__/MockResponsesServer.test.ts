@@ -97,8 +97,8 @@ describe("mock Responses API", () => {
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
         server = await startMockResponsesServer();
         server.setResponseHandler(asynchronous
-            ? async () => { throw failure; }
-            : () => { throw failure; });
+            ? () => Promise.reject(failure)
+            : () => { throw error; });
 
         const failed = await response(server, {});
         expect(failed.body).not.toContain("Private handler diagnostic");

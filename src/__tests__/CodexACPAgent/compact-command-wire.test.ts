@@ -75,7 +75,7 @@ describe.each([1, 2] as const)("non-steerable command completion over ACP v%s", 
             if ("codexRequest" in entry) return [entry.codexRequest];
             if ("promptResponse" in entry) return ["prompt_response"];
             if ("sessionUpdate" in entry && entry.sessionUpdate.sessionUpdate === "state_update") {
-                return [`state:${entry.sessionUpdate.state}`];
+                return [`state:${String(entry.sessionUpdate.state)}`];
             }
             return [];
         });

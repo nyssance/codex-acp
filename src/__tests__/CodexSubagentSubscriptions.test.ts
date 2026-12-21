@@ -38,9 +38,9 @@ describe("Subagent cleanup ownership", () => {
             handlers.get("root")!({...event, params: {...event.params, threadId: "root"}} as ServerNotification);
         }
         for (const id of Object.keys(metadata)) await subscriptions.readChildThread(id);
-        vi.mocked(client.threadRead).mockClear();
+        vi.spyOn(client, "threadRead").mockClear();
         expect(subscriptions.verifiedChildThreadIds("root")).toEqual(["child", "nested"]);
         expect(subscriptions.verifiedChildThreadIds("unknown")).toEqual([]);
-        expect(client.threadRead).not.toHaveBeenCalled();
+        expect(vi.spyOn(client, "threadRead")).not.toHaveBeenCalled();
     });
 });

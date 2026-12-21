@@ -112,7 +112,7 @@ it("keeps a thread on the provider Codex runs on, whichever gateway its model na
 });
 
 const voiceRequest = {version: "v3", outputModality: "audio", transport: {type: "webrtc", sdp: "offer"}};
-function voiceContext(config: Record<string, unknown> = {}, chatgpt = true): Parameters<ResponsesRoutes["realtimeStart"]>[3] {
+function voiceContext(config: Record<string, unknown> = {}, chatgpt = true) {
     return {
         cwd: "/workspace",
         readConfig: vi.fn(async () => ({config})),
@@ -120,7 +120,7 @@ function voiceContext(config: Record<string, unknown> = {}, chatgpt = true): Par
             account: chatgpt ? {type: "chatgpt" as const, email: null, planType: "plus" as const, workspaceName: null} : {type: "apiKey" as const},
             userId: null, requiresOpenaiAuth: true, workspaceRouting: null,
         })),
-    };
+    } satisfies Parameters<ResponsesRoutes["realtimeStart"]>[3];
 }
 it.each([
     [true, undefined, "cove"],

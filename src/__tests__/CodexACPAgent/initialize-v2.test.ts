@@ -153,7 +153,7 @@ describe('CodexACPAgent - initialize over ACP v2', () => {
         expect(await raw.nextResponse()).toMatchObject({id: 2, error: {code: -32603}});
         expect(h.agent().protocolVersion).toBe(2);
 
-        vi.mocked(h.codexClient().getAccount).mockResolvedValue({account: {type: "apiKey"}, userId: null, requiresOpenaiAuth: true, workspaceRouting: null});
+        vi.spyOn(h.codexClient(), "getAccount").mockResolvedValue({account: {type: "apiKey"}, userId: null, requiresOpenaiAuth: true, workspaceRouting: null});
         await raw.send({jsonrpc: "2.0", id: 3, method: "auth/status", params: {}});
         const status = {state: "authenticated", accounts: [{label: "OpenAI API key", active: true}]};
         expect(await raw.nextResponse()).toMatchObject({id: 3, result: status});

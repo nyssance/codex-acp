@@ -170,7 +170,7 @@ describe("Configurable LLM providers (providers/*)", () => {
         });
         expect(agent.listProviders({}).providers[0]!.current).not.toBeNull();
 
-        agent.disableProvider({providerId: OPENAI_PROVIDER_ID});
+        await agent.disableProvider({providerId: OPENAI_PROVIDER_ID});
         expect(agent.listProviders({}).providers[0]!.current).toEqual({
             apiType: "openai",
             baseUrl: "https://api.openai.com/v1",
@@ -379,7 +379,7 @@ describe("Configurable LLM providers (providers/*)", () => {
         const {agent, replacement, restart} = await modelListAgent();
         await agent.setProvider(proxy(1));
         expect(restart).toHaveBeenCalledOnce();
-        vi.mocked(replacement.fetchAvailableModels).mockRejectedValueOnce(new Error("model/list failed"));
+        vi.spyOn(replacement, "fetchAvailableModels").mockRejectedValueOnce(new Error("model/list failed"));
 
         await expect(agent.setProvider(proxy(2))).rejects.toThrow("model/list failed");
         expect(restart).toHaveBeenCalledOnce();
@@ -387,7 +387,7 @@ describe("Configurable LLM providers (providers/*)", () => {
         await agent.setProvider(proxy(2));
 
         expect(restart).toHaveBeenCalledTimes(2);
-        expect(replacement.resumeSession).toHaveBeenCalledTimes(2);
+        expect(vi.spyOn(replacement, "resumeSession")).toHaveBeenCalledTimes(2);
     });
 
     it.each([

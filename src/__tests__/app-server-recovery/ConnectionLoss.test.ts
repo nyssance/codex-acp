@@ -8,8 +8,9 @@ import {AppServerConnectionLostError} from "../../app-server-recovery/Connection
 function fakeConnection(sendRequest: (method: string, params?: unknown) => Promise<unknown> = async () => undefined) {
     const disposeListeners = new Set<() => void>();
     const notificationListeners = new Map<string, Set<(params: unknown) => void>>();
+    const request = vi.fn(sendRequest);
     const connection = {
-        sendRequest: vi.fn(sendRequest),
+        sendRequest: request,
         onUnhandledNotification: () => {},
         onNotification: (method: string, handler: (params: unknown) => void) => {
             const listeners = notificationListeners.get(method) ?? new Set();
@@ -24,7 +25,7 @@ function fakeConnection(sendRequest: (method: string, params?: unknown) => Promi
         },
         dispose: () => [...disposeListeners].forEach(listener => listener()),
     } as unknown as MessageConnection;
-    return {connection, notificationListeners};
+    return {connection, notificationListeners, sendRequest: request};
 }
 
 describe("ConnectionLoss", () => {
@@ -50,10 +51,10 @@ describe("ConnectionLoss", () => {
     });
 
     it("rejects a running turn of runTurn and settles before the next notification", async () => {
-        const {connection} = fakeConnection(async (method) => method === "turn/start" ? {turn: {id: "turn-1"}} : undefined);
+        const {connection, sendRequest} = fakeConnection(async (method) => method === "turn/start" ? {turn: {id: "turn-1"}} : undefined);
         const client = new CodexAppServerClient(connection);
         const turn = client.runTurn({threadId: "thread-1", input: []} as never);
-        await vi.waitFor(() => expect(connection.sendRequest).toHaveBeenCalledWith("turn/start", expect.anything()));
+        await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith("turn/start", expect.anything()));
         await Promise.resolve();
 
         connection.dispose();

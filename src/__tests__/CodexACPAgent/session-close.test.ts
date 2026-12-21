@@ -173,13 +173,13 @@ describe("ACP session close", () => {
 
         const newSessionPromise = codexAcpAgent.newSession({cwd: "/test/cwd", mcpServers: [mcpServer]});
         await vi.waitFor(() => {
-            expect(codexAcpClient.awaitMcpServerStartup).toHaveBeenCalledWith(["broken-mcp"], expect.any(Number), {threadId: "session-id", signal: expect.any(AbortSignal)});
+            expect(vi.spyOn(codexAcpClient, "awaitMcpServerStartup")).toHaveBeenCalledWith(["broken-mcp"], expect.any(Number), {threadId: "session-id", signal: expect.any(AbortSignal)});
         });
         fixture.clearAcpConnectionDump();
 
         const closePromise = codexAcpAgent.closeSession({sessionId});
         await vi.waitFor(() => {
-            expect(codexAcpClient.closeSession).toHaveBeenCalledWith(sessionId);
+            expect(vi.spyOn(codexAcpClient, "closeSession")).toHaveBeenCalledWith(sessionId);
         });
 
         mcpStartup.resolve({

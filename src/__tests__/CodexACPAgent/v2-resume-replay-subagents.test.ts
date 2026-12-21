@@ -216,7 +216,7 @@ async function connectV2Client(
         info: {name: "test-client", version: "1.0.0"},
         capabilities,
     });
-    return {connection, updates, emit(notification: ServerNotification) {
+    return {connection, updates, emit: (notification: ServerNotification) => {
         const handler = mocks.notificationHandlers.get(notification.method);
         if (handler) handler(notification.params);
         else mocks.getUnhandledNotificationHandler()!(notification);

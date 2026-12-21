@@ -30,7 +30,7 @@ describeIntegration("integration: rollout of a thread without turns", () => {
         };
         try {
             await request("initialize", {clientInfo: {name: "test", version: "0"}});
-            codex.connection.sendNotification("initialized");
+            await codex.connection.sendNotification("initialized");
 
             const unwritten = (await request<{thread: {id: string}}>("thread/start", {cwd: home, config: {thread_unload_delay_secs: 0}}))
                 .thread.id;

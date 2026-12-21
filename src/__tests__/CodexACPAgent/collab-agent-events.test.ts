@@ -929,7 +929,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             sessionId,
             prompt: [{type: "text", text: "Delegate work"}],
         });
-        await vi.waitFor(() => expect(appServer.turnStart).toHaveBeenCalled());
+        await vi.waitFor(() => expect(vi.spyOn(appServer, "turnStart")).toHaveBeenCalled());
         const spawn = (status: "running" | "completed") => mockFixture.sendServerNotification({
             method: status === "running" ? "item/started" : "item/completed",
             params: {
@@ -1017,7 +1017,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             sessionId,
             prompt: [{type: "text", text: "Delegate then cancel"}],
         }, controller.signal);
-        await vi.waitFor(() => expect(appServer.turnStart).toHaveBeenCalled());
+        await vi.waitFor(() => expect(vi.spyOn(appServer, "turnStart")).toHaveBeenCalled());
         await mockFixture.sendServerNotification({
             method: "item/started",
             params: {
@@ -1082,7 +1082,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             sessionId,
             prompt: [{type: "text", text: "Delegate work"}],
         });
-        await vi.waitFor(() => expect(appServer.turnStart).toHaveBeenCalled());
+        await vi.waitFor(() => expect(vi.spyOn(appServer, "turnStart")).toHaveBeenCalled());
         const spawn = (status: "running" | "completed") => mockFixture.sendServerNotification({
             method: status === "running" ? "item/started" : "item/completed",
             params: {

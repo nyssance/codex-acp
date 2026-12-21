@@ -144,7 +144,7 @@ describe('the model of a native subagent session', () => {
 
         await feed(router, spawn("gpt-5.5"), activity("gpt-5.2-codex"));
 
-        expect(sent.map(({sessionId, update}) => `${sessionId} ${update["sessionUpdate"]}`)).toEqual([
+        expect(sent.map(({sessionId, update}) => `${sessionId} ${String(update["sessionUpdate"])}`)).toEqual([
             "root subagent_spawned",
             "child-1 config_option_update",
         ]);

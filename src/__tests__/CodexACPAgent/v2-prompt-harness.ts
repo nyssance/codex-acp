@@ -153,7 +153,7 @@ export type PromptSession = {
     /** `signal`, if given, sends `$/cancel_request` for this specific `session/prompt` on abort. */
     sendPrompt(prompt: acpV2.ContentBlock[], signal?: AbortSignal): Promise<any>;
     /** Sends any other agent-bound request (e.g. `session/set_config_option`) on the same connection. */
-    request(method: string, params: unknown, signal?: AbortSignal): Promise<any>;
+    request: (method: string, params: unknown, signal?: AbortSignal) => Promise<any>;
     /** Sends `session/cancel` (a notification, not a request) for this session. */
     cancel(targetSessionId?: string): Promise<void>;
     /** Resolves when the n-th internal prompt run (including its background turn) has finished. */

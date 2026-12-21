@@ -148,9 +148,9 @@ describe("CodexACPAgent - an unavailable account read", () => {
 
         expect(historyTexts(fixture)).toEqual(["history"]);
         expect(authStatusUpdates(fixture)).toEqual([]);
-        expect(appServer.accountLogout).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "accountLogout")).not.toHaveBeenCalled();
         // One read for `initialize`, and one read for the load.
-        expect(appServer.accountRead).toHaveBeenCalledTimes(2);
+        expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(2);
     });
 
     it("keeps the last auth status and the last account when the read fails later", async () => {
@@ -186,9 +186,9 @@ describe("CodexACPAgent - an unavailable account read", () => {
         expect(response).toBeDefined();
         expect(agent.getSessionState(SESSION_ID)).toBeDefined();
         expect(authStatusUpdates(fixture)).toEqual([]);
-        expect(appServer.accountLogout).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "accountLogout")).not.toHaveBeenCalled();
         // One read for `initialize`, and one read for the session open.
-        expect(appServer.accountRead).toHaveBeenCalledTimes(2);
+        expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(2);
     });
 
     it("lists the sessions", async () => {
@@ -251,8 +251,8 @@ describe("CodexACPAgent - an unavailable account read", () => {
             expect(authStatusUpdates(fixture)).toEqual([SIGNED_IN_STATUS, NONE_STATUS]);
             expect(agent.getSessionState(SESSION_ID).account).toBeNull();
             // One read for `initialize` and one read for the load: the 401 needs no second read.
-            expect(appServer.accountRead).toHaveBeenCalledTimes(2);
-            expect(appServer.accountLogout).not.toHaveBeenCalled();
+            expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(2);
+            expect(vi.spyOn(appServer, "accountLogout")).not.toHaveBeenCalled();
         });
 
         it("pushes the none status when a late read finds no login (a defensive case)", async () => {
@@ -270,7 +270,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
             await drainScheduledWork();
 
             expect(authStatusUpdates(fixture)).toEqual([NONE_STATUS]);
-            expect(appServer.accountRead).toHaveBeenCalledTimes(2);
+            expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(2);
         });
 
         it("keeps the status and the account when a late read fails with another error", async () => {
@@ -289,7 +289,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
 
             expect(authStatusUpdates(fixture)).toEqual([SIGNED_IN_STATUS]);
             expect(agent.getSessionState(SESSION_ID).account).toEqual(SIGNED_IN.account);
-            expect(appServer.accountRead).toHaveBeenCalledTimes(2);
+            expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(2);
         });
 
         it("reads the account again when another client changed the login while the late read ran", async () => {
@@ -307,7 +307,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
             await drainScheduledWork();
 
             expect(authStatusUpdates(fixture)).toEqual([SIGNED_IN_STATUS]);
-            expect(appServer.accountRead).toHaveBeenCalledTimes(3);
+            expect(vi.spyOn(appServer, "accountRead")).toHaveBeenCalledTimes(3);
         });
 
         it("pushes nothing when the session closes before the late read ends", async () => {
@@ -486,7 +486,7 @@ describe("CodexACPAgent - an unavailable account read", () => {
             appServer.accountLogin = vi.fn();
 
             await expect(fixture.getCodexAcpClient().authenticate(deviceCodeRequest)).resolves.toBe(true);
-            expect(appServer.accountLogin).not.toHaveBeenCalled();
+            expect(vi.spyOn(appServer, "accountLogin")).not.toHaveBeenCalled();
         });
 
         it("starts a new login when the read finds a revoked token", async () => {
@@ -513,6 +513,6 @@ describe("CodexACPAgent - an unavailable account read", () => {
             });
         // The read of `initialize` pushes the none status. The load pushes nothing more.
         expect(authStatusUpdates(fixture)).toEqual([NONE_STATUS]);
-        expect(appServer.accountLogout).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "accountLogout")).not.toHaveBeenCalled();
     });
 });

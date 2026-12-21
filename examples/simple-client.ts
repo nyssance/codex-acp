@@ -214,7 +214,7 @@ function tapStream(inner: Stream): Stream {
         },
     });
     outbound.readable.pipeTo(inner.writable).catch((err) => {
-        if (!shuttingDown) log(`transport write failed: ${err}`);
+        if (!shuttingDown) log(`transport write failed: ${String(err)}`);
     });
     return { readable: inner.readable.pipeThrough(inbound), writable: outbound.writable };
 }
@@ -346,7 +346,7 @@ async function main() {
         const session = await agent.request(methods.agent.session.new, { cwd: CWD, mcpServers: [] });
         sessionId = session.sessionId;
     } catch (err) {
-        log(`session/new failed: ${err}`);
+        log(`session/new failed: ${String(err)}`);
         log("if this is an auth error, log in first: bunx --bun @openai/codex auth login");
         await shutdown("session/new failed", 1);
         return;
@@ -367,7 +367,7 @@ async function main() {
             });
             log(`turn ended: ${result.stopReason}`);
         } catch (err) {
-            log(`prompt failed: ${err}`);
+            log(`prompt failed: ${String(err)}`);
             if (connection.signal.aborted) queue = [];
         } finally {
             inFlight -= 1;
@@ -443,7 +443,7 @@ async function main() {
                     : "steer outcome: startedNewTurn — the turn had already finished",
             );
         } catch (err) {
-            log(`steer rejected: ${err}`);
+            log(`steer rejected: ${String(err)}`);
         }
     }
 

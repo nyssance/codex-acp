@@ -270,7 +270,7 @@ describe("_session/read", () => {
         return {
             appServer: h.appServer(),
             updates,
-            async read(replayFrom?: SessionReadReplayFrom, options?: acp.SendRequestOptions, extra?: Partial<SessionReadRequest>) {
+            read: async (replayFrom?: SessionReadReplayFrom, options?: acp.SendRequestOptions, extra?: Partial<SessionReadRequest>) => {
                 const start = updates.length;
                 const result = await request(SESSION_READ_METHOD, {sessionId, replayFrom, ...extra}, options) as SessionReadResponse;
                 return {result, updates: updates.slice(start)};
@@ -343,8 +343,8 @@ describe("_session/read", () => {
             });
 
             await expect(openSession()).rejects.toMatchObject({data: {reason: "thread_active_writer"}});
-            expect(appServer.threadResume).toHaveBeenCalledTimes(1);
-            vi.mocked(appServer.threadResume).mockClear();
+            expect(vi.spyOn(appServer, "threadResume")).toHaveBeenCalledTimes(1);
+            vi.spyOn(appServer, "threadResume").mockClear();
 
             const result = await requestRead({sessionId, cwd: null, _meta: null, replayFrom: null});
             expect(result).toEqual({});
@@ -353,7 +353,7 @@ describe("_session/read", () => {
             v2Updates.length = 0;
             await expect(requestRead({sessionId})).resolves.toEqual({});
             expect([...v1Updates, ...v2Updates].map(({update}) => update.sessionUpdate)).toEqual(firstReplay);
-            expect(appServer.threadResume).not.toHaveBeenCalled();
+            expect(vi.spyOn(appServer, "threadResume")).not.toHaveBeenCalled();
 
             if (protocolVersion === 1) {
                 const kinds = v1Updates.map(u => u.update.sessionUpdate);
@@ -446,7 +446,7 @@ describe("_session/read", () => {
         expect(updates).toEqual([]);
 
         await conn.agent.request(acp.methods.agent.session.load, {sessionId, cwd, mcpServers: []});
-        expect(appServer.threadResume).toHaveBeenCalledTimes(1);
+        expect(vi.spyOn(appServer, "threadResume")).toHaveBeenCalledTimes(1);
         expect(updates.some(u => u.update.sessionUpdate === "agent_message_chunk")).toBe(true);
 
         // Once the session is open on this connection, _session/read rejects to avoid interleaving updates.

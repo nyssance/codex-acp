@@ -991,7 +991,7 @@ describe("_session/list/subscribe", () => {
         await vi.advanceTimersByTimeAsync(100);
 
         expect(threadRead).toHaveBeenCalledWith({threadId});
-        vi.mocked(appServer.threadList).mockResolvedValue({
+        vi.spyOn(appServer, "threadList").mockResolvedValue({
             readStates: null,
             data: [running],
             nextCursor: null,

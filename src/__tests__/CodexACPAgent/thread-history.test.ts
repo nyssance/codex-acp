@@ -196,7 +196,7 @@ describe("paginated thread history", () => {
         const turn = messageTurn("large");
         turn.items = Array.from({length: 9}, (_, index) => ({...turn.items[1]!, id: `message-${index}`}));
         const pages = vi.spyOn(appServer, "threadItemsList").mockImplementation(itemStore([turn], 3));
-        const requestedPages = () => pages.mock.calls.map(([params]) => `${params.sortDirection}:${params.cursor ?? "start"}`);
+        const requestedPages = () => pages.mock.calls.map(([params]) => `${params.sortDirection}:${String(params.cursor ?? "start")}`);
 
         const historyPages = appServer.threadItemPages("history", {lastItemCursor: "item:message-4"});
         const reader = historyPages[Symbol.asyncIterator]();

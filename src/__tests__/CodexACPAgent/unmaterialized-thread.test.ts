@@ -137,7 +137,7 @@ describe("sessions Codex has not materialized on disk", () => {
             mcpServers: [],
         });
 
-        expect(appServer.threadRead).toHaveBeenCalledWith({threadId});
+        expect(vi.spyOn(appServer, "threadRead")).toHaveBeenCalledWith({threadId});
         expect(response.models?.currentModelId).toBe("model-id[medium]");
     });
 
@@ -155,7 +155,7 @@ describe("sessions Codex has not materialized on disk", () => {
 
         // `thread/turns/list` rejects an unmaterialized thread outright, and
         // there is no history to hydrate anyway.
-        expect(appServer.threadTurnsList).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "threadTurnsList")).not.toHaveBeenCalled();
     });
 
     it("keeps reporting a thread id Codex has genuinely never seen", async () => {
@@ -180,7 +180,7 @@ describe("sessions Codex has not materialized on disk", () => {
             cwd: "/test/cwd",
             mcpServers: [],
         })).rejects.toThrow("transport closed");
-        expect(appServer.threadRead).toHaveBeenCalledExactlyOnceWith({threadId, includeTurns: false});
+        expect(vi.spyOn(appServer, "threadRead")).toHaveBeenCalledExactlyOnceWith({threadId, includeTurns: false});
     });
 
     it("deletes a session that has no persisted rollout", async () => {

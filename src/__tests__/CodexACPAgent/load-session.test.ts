@@ -892,8 +892,8 @@ describe("CodexACPAgent - loadSession", () => {
         };
         await codexAcpAgent.loadSession(loadParams);
 
-        expect(codexAppServerClient.threadReadWithHistory).toHaveBeenCalledWith(thread.id);
-        expect(codexAppServerClient.threadGoalGet).toHaveBeenCalledWith({ threadId: thread.id });
+        expect(vi.spyOn(codexAppServerClient, "threadReadWithHistory")).toHaveBeenCalledWith(thread.id);
+        expect(vi.spyOn(codexAppServerClient, "threadGoalGet")).toHaveBeenCalledWith({ threadId: thread.id });
         await expect(fixture.getAcpConnectionDump([])).toMatchFileSnapshot(
             "data/load-session-history.json"
         );
@@ -985,7 +985,7 @@ describe("CodexACPAgent - loadSession", () => {
         await closed;
 
         // The page that the close interrupted is the last page read. The load does not close the session again.
-        expect(appServer.threadItemsList).toHaveBeenCalledTimes(4);
+        expect(vi.spyOn(appServer, "threadItemsList")).toHaveBeenCalledTimes(4);
         expect(closeSpy).toHaveBeenCalledTimes(1);
         const texts = JSON.stringify(fixture.getAcpConnectionEvents([])
             .filter(event => event.method === "sessionUpdate")

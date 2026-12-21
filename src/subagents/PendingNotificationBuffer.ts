@@ -34,7 +34,7 @@ export class PendingNotificationBuffer {
             const delta = String((notification.params as Record<string, unknown>)[deltaField] ?? "");
             if (!this.reserve(serializedDeltaBytes(delta))) return;
             const params = last.params as Record<string, unknown>;
-            (last as {params: Record<string, unknown>}).params = {...params, [deltaField]: `${params[deltaField]}${delta}`};
+            (last as {params: Record<string, unknown>}).params = {...params, [deltaField]: `${String(params[deltaField])}${delta}`};
             return;
         }
         if (!this.reserve(Buffer.byteLength(JSON.stringify(notification), "utf8"))) return;

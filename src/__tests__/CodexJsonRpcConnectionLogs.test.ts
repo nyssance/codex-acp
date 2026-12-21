@@ -45,9 +45,9 @@ describe("attachLogs", () => {
         proc.stdout.emit("data", output);
         proc.stderr.emit("data", error);
 
-        expect(input.toString).not.toHaveBeenCalled();
-        expect(output.toString).not.toHaveBeenCalled();
-        expect(error.toString).not.toHaveBeenCalled();
+        expect(vi.spyOn(input, "toString")).not.toHaveBeenCalled();
+        expect(vi.spyOn(output, "toString")).not.toHaveBeenCalled();
+        expect(vi.spyOn(error, "toString")).not.toHaveBeenCalled();
         expect(log).not.toHaveBeenCalled();
         expect(written).toEqual(["{\"id\":1}\n"]);
     });

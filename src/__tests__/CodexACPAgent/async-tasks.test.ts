@@ -236,7 +236,7 @@ describe("Codex background terminal tasks", () => {
         await fixture.tasks.sync();
         const replacementTerminate = vi.fn().mockResolvedValue({terminated: true});
         fixture.tasks.setAppServer({
-            backgroundTerminalPages: CodexAppServerClient.prototype.backgroundTerminalPages,
+            backgroundTerminalPages(threadId: string) { return CodexAppServerClient.prototype.backgroundTerminalPages.call(this as unknown as CodexAppServerClient, threadId); },
             threadBackgroundTerminalsTerminate: replacementTerminate,
         } as unknown as CodexAppServerClient);
 
@@ -448,7 +448,7 @@ describe("Codex background terminal tasks", () => {
             terminal({itemId: "command-2", processId: "84"}),
         ]));
         const replacement = {
-            backgroundTerminalPages: CodexAppServerClient.prototype.backgroundTerminalPages,
+            backgroundTerminalPages(threadId: string) { return CodexAppServerClient.prototype.backgroundTerminalPages.call(this as unknown as CodexAppServerClient, threadId); },
             threadBackgroundTerminalsList: replacementList,
             threadBackgroundTerminalsTerminate: vi.fn(),
         } as unknown as CodexAppServerClient;
@@ -578,7 +578,7 @@ function createFixture(
     const list = vi.fn<() => Promise<ThreadBackgroundTerminalsListResponse>>();
     const terminate = vi.fn();
     const appServer = {
-        backgroundTerminalPages: CodexAppServerClient.prototype.backgroundTerminalPages,
+        backgroundTerminalPages(threadId: string) { return CodexAppServerClient.prototype.backgroundTerminalPages.call(this as unknown as CodexAppServerClient, threadId); },
         threadBackgroundTerminalsList: list,
         threadBackgroundTerminalsTerminate: terminate,
     } as unknown as CodexAppServerClient;

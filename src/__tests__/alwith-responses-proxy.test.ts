@@ -70,7 +70,7 @@ describe("Responses compatibility transport", () => {
 
     it.each(["/images/generations", "/alpha/search"])("forwards %s JSON unchanged with auth, query and upstream errors", async path => {
         let received: unknown;
-        const upstream = createServer(async (request, response) => {
+        const upstream = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             received = {
@@ -81,7 +81,7 @@ describe("Responses compatibility transport", () => {
                 body: Buffer.concat(chunks).toString(),
             };
             response.writeHead(429, {"retry-after": "7"}).end("tool limit");
-        });
+        })());
         const route = await proxy().route(`${await listen(upstream)}/backend-api/codex`);
         const payload = JSON.stringify({
             model: "gpt-image-2",
@@ -113,14 +113,14 @@ describe("Responses compatibility transport", () => {
         let received: Buffer | undefined;
         let contentType: string | undefined;
         let encoding: string | undefined;
-        const upstream = createServer(async (request, response) => {
+        const upstream = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             received = Buffer.concat(chunks);
             contentType = request.headers["content-type"];
             encoding = request.headers["content-encoding"];
             response.writeHead(200, {"content-type": "application/json"}).end('{"data":[{"b64_json":"image"}]}');
-        });
+        })());
         const route = await proxy().route(`${await listen(upstream)}/v1`);
         const multipart = Buffer.concat([
             Buffer.from('--image\r\nContent-Disposition: form-data; name="image"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n'),
@@ -147,7 +147,7 @@ describe("Responses compatibility transport", () => {
 
     it("forwards voice listing as GET without a request body", async () => {
         let received: unknown;
-        const upstream = createServer(async (request, response) => {
+        const upstream = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             received = {
@@ -156,7 +156,7 @@ describe("Responses compatibility transport", () => {
                 bytes: Buffer.concat(chunks).length,
             };
             response.writeHead(200).end("voices");
-        });
+        })());
         const route = await proxy().route(await listen(upstream));
         const response = await fetch(`${route}/realtime/voices`);
         expect(response.status).toBe(200);
@@ -391,7 +391,7 @@ describe("Responses compatibility transport", () => {
 
 it("preserves the native ChatGPT realtime call contract behind a local route", async () => {
     let received: unknown;
-    const upstream = createServer(async (request, response) => {
+    const upstream = createServer((request, response) => void (async () => {
         const chunks: Buffer[] = [];
         for await (const bytes of request) chunks.push(Buffer.from(bytes));
         expect(request.url).toBe("/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas");
@@ -403,7 +403,7 @@ it("preserves the native ChatGPT realtime call contract behind a local route", a
                 location: "/realtime/calls/rtc_test",
             })
             .end("answer");
-    });
+    })());
     const route = await proxy().route(`${await listen(upstream)}/backend-api/codex`);
     const form = new FormData();
     form.set("sdp", "v=0\r\no=offer\r\n");
@@ -420,12 +420,12 @@ it("preserves the native ChatGPT realtime call contract behind a local route", a
 
 it("preserves API realtime multipart bytes without applying Responses transformations", async () => {
     let received = "";
-    const upstream = createServer(async (request, response) => {
+    const upstream = createServer((request, response) => void (async () => {
         for await (const bytes of request) received += bytes.toString();
         expect(request.url).toBe("/v1/live");
         expect(request.headers["content-type"]).toBe("multipart/form-data; boundary=test");
         response.writeHead(201).end("answer");
-    });
+    })());
     const route = await proxy().route(`${await listen(upstream)}/v1`);
     const body = '--test\r\nContent-Disposition: form-data; name="sdp"\r\n\r\noffer\r\n--test--\r\n';
     const result = await fetch(`${route}/live`, {
@@ -626,12 +626,12 @@ describe("a request whose model names a gateway", () => {
     /** An upstream that records what reached it and answers with one SSE event. */
     async function upstream(name: string): Promise<{url: string; requests: Array<{path: string; headers: Record<string, unknown>; body: Record<string, unknown>}>}> {
         const requests: Array<{path: string; headers: Record<string, unknown>; body: Record<string, unknown>}> = [];
-        const server = createServer(async (request, response) => {
+        const server = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             requests.push({path: request.url!, headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8"))});
             response.writeHead(200, {"content-type": "text/event-stream"}).end(`data: {"type":"response.completed","from":"${name}"}\n\n`);
-        });
+        })());
         return {url: await listen(server), requests};
     }
 
@@ -713,7 +713,7 @@ describe("a request whose model names a gateway", () => {
         );
         const requests: Array<{headers: Record<string, unknown>; body: Record<string, unknown>}> = [];
         let status = 200;
-        const gateway = createServer(async (request, response) => {
+        const gateway = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             requests.push({headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8"))});
@@ -725,7 +725,7 @@ describe("a request whose model names a gateway", () => {
             // Events arrive split across chunks, as a network delivers them.
             response.write('event: response.created\ndata: {"type":"response.created","response":{"id":"resp-gateway"}}\n\ndata: {"type":"resp');
             response.end('onse.completed","response":{"id":"resp-gateway","usage":null}}\n\ndata: [DONE]\n\n');
-        });
+        })());
         const gatewayUrl = await listen(gateway);
         const external = new ResponsesProxy("external");
         cleanup.push(() => external.close());
@@ -796,13 +796,13 @@ describe("a request whose model names a gateway", () => {
             socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 8\r\nConnection: close\r\n\r\nrejected");
         });
         const requests: Array<Record<string, unknown>> = [];
-        const gateway = createServer(async (request, response) => {
+        const gateway = createServer((request, response) => void (async () => {
             const chunks: Buffer[] = [];
             for await (const chunk of request) chunks.push(Buffer.from(chunk));
             requests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
             response.writeHead(200, {"content-type": "text/event-stream"});
             response.end('data: {"type":"response.completed","response":{"id":"resp-gateway","usage":null}}\n\ndata: [DONE]\n\n');
-        });
+        })());
         const gatewayUrl = await listen(gateway);
         const external = new ResponsesProxy("external");
         cleanup.push(() => external.close());

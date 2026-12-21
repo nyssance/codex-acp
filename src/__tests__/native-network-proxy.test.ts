@@ -74,7 +74,7 @@ async function bridge(onOpen?: (socket: Socket, request: Record<string, unknown>
         const forwardHeaders = (status: number, headers: Record<string, unknown>) =>
             socket.write(
                 `HTTP/1.1 ${status} Native response\r\n${Object.entries(headers)
-                    .map(([k, v]) => `${k}: ${v}`)
+                    .map(([k, v]) => `${k}: ${String(v)}`)
                     .join("\r\n")}\r\n\r\n`,
             );
         upstream.on("upgrade", (response, remote, remoteHead) => {
@@ -120,7 +120,7 @@ it("streams HTTP through the native channel preserving auth, host and status", a
     const gate = new Promise<void>(resolve => {
         finish = resolve;
     });
-    const upstream = createServer(async (req, res) => {
+    const upstream = createServer((req, res) => void (async () => {
         expect(req.headers.host).toBe(`example.test:${port}`);
         expect(req.headers.authorization).toBe("Bearer upstream-only");
         expect(req.url).toBe("/v1/responses?test=1");
@@ -131,7 +131,7 @@ it("streams HTTP through the native channel preserving auth, host and status", a
         res.write("data: first\n\n");
         await gate;
         res.end("data: last\n\n");
-    });
+    })());
     const port = await listen(upstream);
     const opens = await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);

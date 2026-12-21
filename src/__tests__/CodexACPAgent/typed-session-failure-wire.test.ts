@@ -728,7 +728,7 @@ describe("standard session notices over ACP transport", () => {
 
         expect(response.stopReason).toBe("end_turn");
         expect(fixture.updates).toHaveLength(1);
-        expect(fixture.appServer.turnStart).toHaveBeenCalledTimes(2);
+        expect(vi.spyOn(fixture.appServer, "turnStart")).toHaveBeenCalledTimes(2);
     });
 });
 

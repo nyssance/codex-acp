@@ -1982,7 +1982,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             cwd: "/workspace",
         }));
 
-        expect(mockFixture.getCodexAcpClient().listSkills).toHaveBeenCalledWith({
+        expect(vi.spyOn(mockFixture.getCodexAcpClient(), "listSkills")).toHaveBeenCalledWith({
             cwds: ["/workspace"],
         });
 
@@ -2017,7 +2017,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         }));
 
         // The list follows the skill roots of the thread, and this thread has none.
-        expect(mockFixture.getCodexAcpClient().listSkills).toHaveBeenCalledWith({cwds: ["/workspace"]});
+        expect(vi.spyOn(mockFixture.getCodexAcpClient(), "listSkills")).toHaveBeenCalledWith({cwds: ["/workspace"]});
 
         await expect(mockFixture.getAcpConnectionDump([])).toMatchFileSnapshot("data/available-commands-skills.json");
     });
@@ -2315,7 +2315,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
 
         await vi.waitFor(() => {
-            expect(mockFixture.getCodexAppServerClient().awaitTurnCompleted).toHaveBeenCalledWith(
+            expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")).toHaveBeenCalledWith(
                 "session-id",
                 "review-turn-id",
             );
@@ -2489,7 +2489,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
 
         await vi.waitFor(() => {
-            expect(mockFixture.getCodexAppServerClient().threadGoalSet).toHaveBeenCalledWith({
+            expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "threadGoalSet")).toHaveBeenCalledWith({
                 threadId: "session-id",
                 objective: "Ship the migration and keep tests green",
                 status: "active",
@@ -2497,7 +2497,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
         await Promise.resolve();
         expect(promptResolved).toBe(false);
-        expect(mockFixture.getCodexAppServerClient().awaitTurnCompleted).not.toHaveBeenCalled();
+        expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")).not.toHaveBeenCalled();
 
         mockFixture.sendServerNotification({
             method: "thread/goal/updated",
@@ -2519,7 +2519,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
         await Promise.resolve();
         expect(promptResolved).toBe(false);
-        expect(mockFixture.getCodexAppServerClient().awaitTurnCompleted).not.toHaveBeenCalled();
+        expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")).not.toHaveBeenCalled();
 
         mockFixture.sendServerNotification({
             method: "turn/started",
@@ -2530,7 +2530,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
         await Promise.resolve();
         expect(promptResolved).toBe(false);
-        expect(mockFixture.getCodexAppServerClient().awaitTurnCompleted).not.toHaveBeenCalled();
+        expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")).not.toHaveBeenCalled();
 
         mockFixture.sendServerNotification({
             method: "item/agentMessage/delta",
@@ -2700,7 +2700,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
 
         await vi.waitFor(() => {
-            expect(mockFixture.getCodexAppServerClient().threadGoalSet).toHaveBeenCalledWith({
+            expect(vi.spyOn(mockFixture.getCodexAppServerClient(), "threadGoalSet")).toHaveBeenCalledWith({
                 threadId: "session-id",
                 objective: "tell me a joke",
                 status: "active",

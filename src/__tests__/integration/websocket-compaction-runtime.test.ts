@@ -40,7 +40,7 @@ describe.skipIf(!enabled)("real Codex gateway compaction across transports", () 
                 {type: "response.completed", response: {id, usage: {input_tokens: inputTokens, output_tokens: 5, total_tokens: inputTokens + 5}}},
             ];
         }
-        const server = createServer(async (request, out) => {
+        const server = createServer((request, out) => void (async () => {
             if (request.method !== "POST" || !request.url?.endsWith("/responses")) {
                 out.writeHead(200, {"content-type": "application/json"}).end(JSON.stringify(catalog));
                 return;
@@ -50,8 +50,8 @@ describe.skipIf(!enabled)("real Codex gateway compaction across transports", () 
             const bytes = Buffer.concat(chunks);
             const body = JSON.parse((request.headers["content-encoding"] === "zstd" ? zstdDecompressSync(bytes) : bytes).toString()) as Record<string, any>;
             requests.push({transport: "http", body});
-            out.writeHead(200, {"content-type": "text/event-stream"}).end(response(body).map(event => `event: ${event["type"]}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
-        });
+            out.writeHead(200, {"content-type": "text/event-stream"}).end(response(body).map(event => `event: ${String(event["type"])}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+        })());
         const websocket = new WebSocketServer({noServer: true});
         server.on("upgrade", (request, socket, head) => {
             if (transport === "http") { socket.end("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); return; }

@@ -96,7 +96,7 @@ describe("a thread that another Codex client has loaded", () => {
 
         await expect(result).rejects.toBeInstanceOf(acp.RequestError);
         await expect(result).rejects.toMatchObject(expectedError);
-        expect(appServer.threadRead).toHaveBeenCalledExactlyOnceWith({threadId, includeTurns: false});
+        expect(vi.spyOn(appServer, "threadRead")).toHaveBeenCalledExactlyOnceWith({threadId, includeTurns: false});
         expect(() => agent.getSessionState(threadId)).toThrow(`Session ${threadId} not found`);
     });
 
@@ -132,6 +132,6 @@ describe("a thread that another Codex client has loaded", () => {
         const response = await agent.forkSession({sessionId: threadId, cwd: "/test/cwd", mcpServers: []});
 
         expect(response.sessionId).toBe(forkId);
-        expect(appServer.threadResume).not.toHaveBeenCalled();
+        expect(vi.spyOn(appServer, "threadResume")).not.toHaveBeenCalled();
     });
 });
