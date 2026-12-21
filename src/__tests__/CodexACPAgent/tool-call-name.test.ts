@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import type {ServerNotification} from "../../app-server";
 import type {CommandExecutionSource, ThreadItem} from "../../app-server/v2";
 import {

@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {ResponseError} from "vscode-jsonrpc/node";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
 

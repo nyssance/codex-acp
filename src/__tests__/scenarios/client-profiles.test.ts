@@ -1,7 +1,7 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import fs from "node:fs";
 import path from "node:path";
-import {beforeAll, describe, expect, it} from "vitest";
+import {beforeAll, describe, expect, it} from "bun:test";
 import packageJson from "../../../package.json";
 import {schemaErrors} from "./acp-schema";
 import {airOnlyKeys, expectedFromBaseline, lines, mergedReports, metaObjects, withFeatureChanges, withOutputOnce} from "./baseline";

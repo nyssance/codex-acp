@@ -1,4 +1,4 @@
-import {expect, test} from "vitest";
+import {expect, test} from "bun:test";
 import type {ThreadTurnsListParams} from "../app-server/v2";
 import type {ThreadTurnsListResponse, ThreadTurnsListTurn} from "../HistoryPages";
 import {readSessionLineage} from "../alwith/sessionLineage";

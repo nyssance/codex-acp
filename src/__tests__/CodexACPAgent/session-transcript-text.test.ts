@@ -2,7 +2,7 @@ import {mkdtemp, writeFile, rm, stat, utimes, truncate} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {zstdCompressSync} from "node:zlib";
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import type {Thread, ThreadItem} from "../../app-server/v2";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
 import {readTranscriptText} from "../../SessionTranscriptText";

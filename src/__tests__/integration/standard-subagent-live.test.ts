@@ -5,7 +5,7 @@ import {once} from "node:events";
 import {appendFileSync, mkdirSync, mkdtempSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {Readable, Writable} from "node:stream";
-import {expect, it, vi} from "vitest";
+import {expect, it, vi} from "bun:test";
 import {AgentMode} from "../../AgentMode";
 import {removeDirectoryWithRetry, writeCodexHomeConfig} from "../acp-test-utils";
 import {describeIntegration, INTEGRATION_MODEL_ID} from "./integration-fixture";

@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAcpServer} from "../../CodexAcpServer";
 import {CodexAppServerClient} from "../../CodexAppServerClient";

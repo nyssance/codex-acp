@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import {attributeMcpRequest, type McpAttributionSessions} from "../mcp/McpRequestAttribution";
 import {ToolCallReports} from "../ToolCallReports";
 

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {type CodexMockTestFixture, setupPromptTestSession} from "../acp-test-utils";
 import type {

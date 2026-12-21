@@ -3,7 +3,7 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import fs from "node:fs";
 import path from "node:path";
-import {afterEach, beforeEach, expect, it} from "vitest";
+import {afterEach, beforeEach, expect, it} from "bun:test";
 import {ApprovalOptionId} from "../../permissions/option-ids";
 import type {SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {

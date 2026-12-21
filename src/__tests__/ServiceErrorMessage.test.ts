@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import {readableServiceErrorMessage} from "../ServiceErrorMessage";
 
 const message = "The model is not supported with this account.";

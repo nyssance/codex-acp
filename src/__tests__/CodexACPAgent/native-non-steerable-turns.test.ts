@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import {ResponseError} from "vscode-jsonrpc";
 import {SESSION_STEERING_METHOD} from "../../AcpExtensions";
 import {

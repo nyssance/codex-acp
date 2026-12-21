@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it} from 'bun:test';
 import {connectSession} from './v2-prompt-harness';
 
 describe.each([1, 2] as const)('ACP v%s prompt content capabilities', (version) => {

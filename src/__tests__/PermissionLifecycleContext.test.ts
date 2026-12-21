@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import type {SessionState} from "../CodexAcpServer";
 import {CodexElicitationHandler} from "../CodexElicitationHandler";
 import type {AcpClientConnection} from "../ACPSessionConnection";

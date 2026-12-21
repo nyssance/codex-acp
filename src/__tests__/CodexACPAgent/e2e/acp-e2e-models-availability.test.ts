@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import {createAuthenticatedFixture, describeE2E} from "./acp-e2e-test-utils";
 import {ModelId} from "../../../ModelId";
 

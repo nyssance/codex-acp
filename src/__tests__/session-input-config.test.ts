@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {parseInputConfig, readSessionInputConfig, writeSessionInputConfig} from "../alwith/codex/sessionInputConfig";
 import type {AppServerClient} from "../alwith/codex/AppServerClient";
 import type {ThreadAttachment, ThreadAttachmentAddParams, ThreadAttachmentAddResponse, ThreadAttachmentListResponse} from "../app-server/v2";

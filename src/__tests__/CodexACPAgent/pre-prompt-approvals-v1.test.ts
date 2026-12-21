@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it} from 'bun:test';
 import {CommandExecutionApprovalRequest, FileChangeApprovalRequest, PermissionsApprovalRequest} from '../../CodexAppServerClient';
 import {connectSession, sessionId, turnId, cwd, type PromptSession} from './v2-prompt-harness';
 

@@ -1,7 +1,7 @@
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {expect, onTestFinished, vi} from 'vitest';
+import {expect, onTestFinished, vi} from 'bun:test';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
 import {createAcpAgentRouter} from '../../AcpAgentRouter';
@@ -419,7 +419,7 @@ export async function connectSession(protocolVersion: 1 | 2 = 2, options: {
         cancel: (targetSessionId = sessionId) => notifyCancel(targetSessionId),
         promptRunFinished: async (index = 0) => {
             await vi.waitFor(() => expect(promptSpy.mock.results.length).toBeGreaterThan(index));
-            await promptSpy.mock.results[index]!.value.catch(() => {});
+            await (promptSpy.mock.results[index]!.value as Promise<unknown>).catch(() => {});
         },
         triggerApproval: async (method, params) => {
             const handler = mocks.getRequestHandler(method);

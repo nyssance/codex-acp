@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import {FileCitationStream, renderFileCitations} from "../agent-message-text/CodexFileCitations";
 
 const cwd = "/repo";

@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi} from "bun:test";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {
     createCodexMockTestFixture,
@@ -13,7 +13,7 @@ import {MODEL_CONFIG_ID, REASONING_EFFORT_CONFIG_ID} from "../../ModelConfigOpti
 import type {Model} from "../../app-server/v2";
 import {readBundledModelCatalog} from "../../ModelCatalog";
 
-vi.mock("../../ModelCatalog", async (importOriginal) => ({
+await vi.mock("../../ModelCatalog", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../ModelCatalog")>(),
     // These tests read the models of the picker, not the catalog of the app-server.
     readBundledModelCatalog: vi.fn(async () => ({models: []})),

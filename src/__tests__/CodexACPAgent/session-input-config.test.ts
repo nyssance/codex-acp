@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import type {ThreadAttachment, ThreadAttachmentAddParams, ThreadAttachmentListParams} from "../../app-server/v2";
 import {codexResponse, connectSession, createThread, sessionId} from "./v2-prompt-harness";
 

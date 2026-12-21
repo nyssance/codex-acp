@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {AcpV2SessionInfo} from "../AcpV2SessionInfo";
 import {AcpV2Connection, type AcpV2ClientConnection} from "../ACPSessionConnection";
 import {CodexEventHandler, SessionFailureIds} from "../CodexEventHandler";

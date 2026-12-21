@@ -1,5 +1,5 @@
 import {createThread} from "./v2-prompt-harness";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
 import type {McpStartupResult} from "../../mcp/McpStartupTracker";
 

@@ -22,10 +22,6 @@
         "docs/session-state.md"
     ],
     "scripts": {
-        "test:watch:unit": "bun --bun vitest watch --project=unit",
-        "test:watch:native": "bun test --watch ./src/client/protocol",
-        "test:canary": "bun test --preload ./src/__tests__/native-catalog-setup.ts --parallel --path-ignore-patterns='src/__tests__/integration/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/e2e/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/CodexAcpClient.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-session.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-config-merge.test.ts' src/__tests__ scripts src/client/protocol",
-        "test:native": "bun test --parallel ./src/client/protocol",
         "prepublishOnly": "bun run build",
         "prepare": "bun run opencodex",
         "opencodex": "bun install --cwd opencodex --frozen-lockfile --ignore-scripts && bun opencodex/build.mjs",
@@ -41,14 +37,14 @@
         "example:steering": "bun examples/steering.ts",
         "example:steering:multistep": "bun examples/steering.ts",
         "generate-types": "codex app-server generate-ts --experimental --out src/app-server",
-        "test": "bun run test:native && bun --bun vitest run --project=unit",
-        "test:integration": "bun --bun vitest run --project=integration",
-        "test:e2e": "bun run build && RUN_E2E_TESTS=true bun --bun vitest run --project=e2e",
-        "test:watch": "bun run --parallel test:watch:native test:watch:unit",
+        "test": "bun test --parallel --preload ./src/__tests__/native-catalog-setup.ts --path-ignore-patterns='src/__tests__/integration/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/e2e/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/CodexAcpClient.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-session.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-config-merge.test.ts' ./src/__tests__ ./src/client/protocol",
+        "test:integration": "bun test --parallel --preload ./src/__tests__/native-catalog-setup.ts ./src/__tests__/integration",
+        "test:e2e": "bun run build && RUN_E2E_TESTS=true bun test ./src/__tests__/CodexACPAgent/e2e",
+        "test:watch": "bun test --watch --parallel --preload ./src/__tests__/native-catalog-setup.ts --path-ignore-patterns='src/__tests__/integration/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/e2e/**' --path-ignore-patterns='src/__tests__/CodexACPAgent/CodexAcpClient.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-session.test.ts' --path-ignore-patterns='src/__tests__/CodexACPAgent/mcp-config-merge.test.ts' ./src/__tests__ ./src/client/protocol",
         "codex-test": "bun .agents/skills/run-codex/scripts/run-codex-test.ts",
         "check": "bun check --no-script && bun check --no-script -p tsconfig.client-check.json && bun check --no-script -p examples/tsconfig.json",
         "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.client-check.json && bun check --no-script -p examples/tsconfig.json",
-        "test:app-server": "bun -e 'if(process.env.RUN_APP_SERVER_TESTS!==\"1\")throw new Error(\"Real app-server tests require explicit authorization and RUN_APP_SERVER_TESTS=1\")' && bun --bun vitest run --project=app-server src/__tests__/CodexACPAgent/CodexAcpClient.test.ts src/__tests__/CodexACPAgent/mcp-session.test.ts src/__tests__/CodexACPAgent/mcp-config-merge.test.ts"
+        "test:app-server": "bun -e 'if(process.env.RUN_APP_SERVER_TESTS!==\"1\")throw new Error(\"Real app-server tests require explicit authorization and RUN_APP_SERVER_TESTS=1\")' && bun test src/__tests__/CodexACPAgent/CodexAcpClient.test.ts src/__tests__/CodexACPAgent/mcp-session.test.ts src/__tests__/CodexACPAgent/mcp-config-merge.test.ts"
     },
     "homepage": "https://github.com/nyssance/codex-acp#readme",
     "bugs": {
@@ -71,8 +67,7 @@
         "@types/ws": "^8.18.2",
         "ajv": "^8.20.0",
         "mcp-hello-world": "^1.1.2",
-        "typescript": "^7.1.2",
-        "vitest": "^5.1.2"
+        "typescript": "^7.1.2"
     },
     "dependencies": {
         "@agentclientprotocol/sdk": "^2.15.0",

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect} from "vitest";
+import {describe, expect, setDefaultTimeout} from "bun:test";
 import {AgentMode} from "../../AgentMode";
 import {ModelId} from "../../ModelId";
 import {legacySetSessionModel} from "../../AcpExtensions";
@@ -15,7 +15,10 @@ export const INTEGRATION_MODEL_ID = ModelId.create("gpt-5.5", "low");
 const DEFAULT_INTEGRATION_TIMEOUT_MS = 30_000;
 
 export function describeIntegration(name: string, factory: () => void, timeoutMs = DEFAULT_INTEGRATION_TIMEOUT_MS): void {
-    describe(name, {timeout: timeoutMs}, factory);
+    describe(name, () => {
+        setDefaultTimeout(timeoutMs);
+        factory();
+    });
 }
 
 export type ToolCallUpdate = Extract<acp.SessionUpdate, {sessionUpdate: "tool_call" | "tool_call_update"}>;

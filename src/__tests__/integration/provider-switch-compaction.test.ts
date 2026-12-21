@@ -1,6 +1,6 @@
 // Real Codex processes and isolated homes; only the model endpoints are mocked.
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import {legacySetSessionModel} from "../../AcpExtensions";
 import {AgentMode} from "../../AgentMode";
 import {createSpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";

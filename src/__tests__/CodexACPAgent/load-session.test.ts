@@ -1,4 +1,4 @@
-import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "bun:test";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { createCodexMockTestFixture, createTestModel } from "../acp-test-utils";
 import type { Model, Thread, ThreadGoal, UserInput } from "../../app-server/v2";

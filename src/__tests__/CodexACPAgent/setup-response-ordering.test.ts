@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {AcpV2Connection} from "../../ACPSessionConnection";
 import type {CodexAcpServer} from "../../CodexAcpServer";
 import {codexResponse, connectSession, createThread, cwd, itemStarted, sessionId, type PromptSession} from "./v2-prompt-harness";

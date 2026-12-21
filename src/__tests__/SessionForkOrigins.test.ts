@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import type {Thread, ThreadReadParams, ThreadReadResponse} from "../app-server/v2";
 import {SessionForkOrigins} from "../SessionForkOrigins";
 

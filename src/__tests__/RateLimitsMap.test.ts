@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import type {RateLimitSnapshot} from "../app-server/v2";
 import {createRateLimitsMap, formatRateLimitWindow, mergeRateLimitSnapshot} from "../RateLimitsMap";
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import type { Model, ReasoningEffortOption } from "../../app-server/v2";
 import { createCodexMockTestFixture } from "../acp-test-utils";
 

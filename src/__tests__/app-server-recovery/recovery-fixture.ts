@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {type Mock, vi} from "vitest";
+import {type Mock, vi} from "bun:test";
 import {CodexAcpServer, type CodexProcessState} from "../../CodexAcpServer";
 import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAppServerClient} from "../../CodexAppServerClient";

@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import type {CodexAppServerClient, CodexConnectionEvent} from "../CodexAppServerClient";
 import {AlwithExtensions, objectParams} from "../alwith/Extensions";
 

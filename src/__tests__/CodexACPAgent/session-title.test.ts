@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import {methods as v1} from "@agentclientprotocol/sdk";
 import {methods as v2} from "@agentclientprotocol/sdk/experimental/v2";
 import {connectSession, createThread, sessionId} from "./v2-prompt-harness";

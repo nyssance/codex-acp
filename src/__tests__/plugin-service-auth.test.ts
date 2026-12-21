@@ -1,4 +1,4 @@
-import {describe,expect,it,vi} from "vitest";
+import {describe,expect,it,vi} from "bun:test";
 import {readPluginServiceAuth} from "../alwith/codex/pluginServiceAuth";
 import type {AppServerClient} from "../alwith/codex/AppServerClient";
 

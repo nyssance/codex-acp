@@ -15,6 +15,3 @@ ignorePatterns = [
 
 [run]
 bun = true
-
-[test]
-root = "./src/client/protocol"

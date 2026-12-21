@@ -1,7 +1,7 @@
 import {chmodSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import type {ServerNotification} from "../../app-server";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
 import {startCodexConnection} from "../../CodexJsonRpcConnection";

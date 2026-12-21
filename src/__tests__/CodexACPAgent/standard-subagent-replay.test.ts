@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import type {ServerNotification} from "../../app-server";
 import type {ThreadItem, TurnStatus} from "../../app-server/v2";
 import {

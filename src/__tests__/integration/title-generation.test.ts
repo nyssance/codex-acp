@@ -1,6 +1,6 @@
 import {appendFile, readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {expect, it, onTestFinished, vi} from "vitest";
+import {expect, it, onTestFinished, vi} from "bun:test";
 import {CODEX_HOOKS_LIST_METHOD, CODEX_HOOKS_TRUST_METHOD, type CodexHookIdentity} from "../../CodexHookTrust";
 import {createSpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {startHttpMcpServer} from "../mock-http-mcp-server";

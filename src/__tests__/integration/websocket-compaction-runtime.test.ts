@@ -1,5 +1,5 @@
 // Opt-in real Codex regression; model endpoints are local and credentials are synthetic.
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {startTestRuntime} from "@alwith/api/node";
 import {spawn} from "node:child_process";
 import {createServer} from "node:http";

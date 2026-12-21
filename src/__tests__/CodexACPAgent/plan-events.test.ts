@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "bun:test";
 import type {ServerNotification} from "../../app-server";
 import {AgentMode} from "../../AgentMode";
 import type {SessionState} from "../../CodexAcpServer";

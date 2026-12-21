@@ -1,5 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import {supportsCodexRealtime} from "../../client/CodexCapabilitiesClient";
 const info = {name: "codex-acp", version: "test"};
 const initialized = (codex: unknown): acp.InitializeResponse => ({

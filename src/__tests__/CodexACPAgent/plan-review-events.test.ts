@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {beforeEach, describe, expect, it, vi} from "vitest";
+import {beforeEach, describe, expect, it, vi} from "bun:test";
 import {PLAN_COLLABORATION_MODE} from "../../CollaborationModeConfig";
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import {SESSION_STEERING_METHOD} from "../../AcpExtensions";

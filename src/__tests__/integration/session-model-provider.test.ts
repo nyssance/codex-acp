@@ -2,7 +2,7 @@
 // Codex reports why a thread cannot continue on the current model provider partly as text only, so this test
 // fails when a Codex update changes the errors so that the adapter no longer recognizes them.
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {afterEach, expect, it} from "vitest";
+import {afterEach, expect, it} from "bun:test";
 import {createSpawnedAgentFixture, type SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {agentText, describeIntegration, expectNoUnscriptedModelRequests, sendPrompt, stopAll} from "./integration-fixture";
 import {type MockResponsesServer, startMockResponsesServer, textResponse} from "./mock-responses-server";

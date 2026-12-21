@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {connectSession, cwd, sessionId} from "./v2-prompt-harness";
 
 describe.each([1, 2] as const)("ACP v%s session paths", version => {

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import {once} from "node:events";
 import {createServer, request as httpRequest, type Server} from "node:http";
 import {gzipSync, zstdCompressSync} from "node:zlib";

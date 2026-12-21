@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import {keyedPromptId} from "../../AcpV2Prompt";
 import {
     connectSession, createThread, createTurn, cwd, itemCompleted, sessionId, turnCompleted, turnStarted, userMessageItem,

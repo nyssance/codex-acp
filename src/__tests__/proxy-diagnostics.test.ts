@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, expect, it, vi} from "bun:test";
 import {ProxyDiagnostics, PROXY_DIAGNOSTIC_PREFIX, transportErrors} from "../alwith/codex/proxyDiagnostics";
 
 afterEach(() => vi.restoreAllMocks());

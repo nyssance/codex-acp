@@ -1,5 +1,5 @@
 import type {ThreadItem} from "../../app-server/v2";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import {AcpToolCallRenderer} from "../../tool-calls/AcpToolCallRenderer";
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import type {ToolFacts} from "../../tool-calls/ToolFacts";

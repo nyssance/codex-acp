@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import type {SessionReadReplayFrom, SessionReadResponse} from "../../SessionRead";
 import {createSpawnedAgentFixture, type SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {connectAndLogin, openSession, sendPrompt, stopAll} from "./integration-fixture";

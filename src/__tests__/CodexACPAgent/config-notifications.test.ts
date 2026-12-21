@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import type {AnyMessage} from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import {LEGACY_SET_SESSION_MODEL_METHOD} from "../../AcpExtensions";
 import {createTestModel} from "../acp-test-utils";

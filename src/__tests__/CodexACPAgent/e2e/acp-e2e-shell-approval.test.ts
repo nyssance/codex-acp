@@ -1,7 +1,7 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import fs from "node:fs";
 import path from "node:path";
-import {afterEach, beforeEach, expect, it, onTestFinished, vi} from "vitest";
+import {afterEach, beforeEach, expect, it, onTestFinished, vi} from "bun:test";
 import {AgentMode} from "../../../AgentMode";
 import {ASYNC_TASK_STOP_METHOD} from "../../../async-tasks/AsyncTaskExtension";
 import {ApprovalOptionId} from "../../../permissions/option-ids";

@@ -1,6 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {ResponseError} from "vscode-jsonrpc";
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import {toV2Failure, toV2IdleState} from "../AcpV2Prompt";
 import {CODEX_PROCESS_EXITED_ERROR_CODE} from "../app-server-recovery/AppServerExit";
 

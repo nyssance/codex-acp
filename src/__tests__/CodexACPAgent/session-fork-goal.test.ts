@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it} from "bun:test";
 import {GOAL_CONTROL_METHOD} from "../../GoalExtension";
 import type {ThreadForkParams, ThreadGoal, ThreadGoalSetParams} from "../../app-server/v2";
 import {connectSession, createThread, createTurn, sessionId, settle, type PromptSession} from "./v2-prompt-harness";

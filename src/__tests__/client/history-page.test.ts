@@ -1,5 +1,5 @@
 import {createSession, SessionStore, textOf} from "../../client/protocol";
-import {expect, test, vi} from "vitest";
+import {expect, test, vi} from "bun:test";
 
 import {type BrowseHistoryRequest, prependHistory, readHistoryPage} from "../../client/history-page";
 

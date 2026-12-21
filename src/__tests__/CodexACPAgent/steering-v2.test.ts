@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'bun:test';
 import {SESSION_STEERING_METHOD} from '../../AcpExtensions';
 import {
     sessionId,

@@ -3,7 +3,7 @@
 ## Project Structure
 
 - `src/` — ACP server implementation. Entry point: `src/index.ts`.
-- `src/__tests__/` — Vitest suite (behavior-focused tests around ACP/Codex events).
+- `src/__tests__/` — bun:test suite (behavior-focused tests around ACP/Codex events).
 - `src/app-server/` — generated Codex app-server API types (regenerate via `bun run generate-types`).
 - `dist/bin/` — release-ready single-file executables and `*.zip` archives.
 - `.github/workflows/ci.yml` — CI mirrors the local workflow: typecheck → tests → bundle.
@@ -36,7 +36,7 @@
 
 ## Testing Guidelines
 
-- Tests live under `src/__tests__/` and use Vitest.
+- Tests live under `src/__tests__/`, import from `bun:test` and run with `bun test`.
 - Favor event-driven assertions (see `src/__tests__/CodexACPAgent/*`).
 - Prefer snapshot-based tests using `toMatchFileSnapshot()` over inline assertions.
 - When snapshot response data drifts, prefer replacing that response payload with a stable placeholder over asserting fragile fields (except for 'model/list').

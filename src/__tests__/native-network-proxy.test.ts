@@ -1,6 +1,6 @@
 import {listGatewayModels} from "../GatewayModelDiscovery";
 import {nativeFetch} from "../alwith/codex/nativeFetch";
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, expect, it, vi} from "bun:test";
 import {once} from "node:events";
 import {createServer, request as httpRequest, type Server} from "node:http";
 import type {Socket} from "node:net";
@@ -254,10 +254,10 @@ it("keeps Bun native HTTP forwarding on the loopback fetch transport", async () 
         url: URL;
         options: RequestInit;
     }> = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation((url, options) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(((url: Parameters<typeof fetch>[0], options?: Parameters<typeof fetch>[1]) => {
         if (options && "proxy" in options) calls.push({url: new URL(String(url)), options});
         return localFetch(url, options);
-    });
+    }) as typeof fetch);
     const route = await proxy().route("https://example.test/v1");
     const response = await fetch(`${route}/responses`, {
         method: "POST",

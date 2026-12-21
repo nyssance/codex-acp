@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {PassThrough} from "node:stream";
 import type {ChildProcessWithoutNullStreams} from "node:child_process";
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "bun:test";
 import {attachLogs} from "../CodexJsonRpcConnection";
 import {logger} from "../Logger";
 

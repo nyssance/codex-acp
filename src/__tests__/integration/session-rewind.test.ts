@@ -4,7 +4,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import {afterEach, expect, it} from "vitest";
+import {afterEach, expect, it} from "bun:test";
 import {legacySetSessionModel} from "../../AcpExtensions";
 import {AgentMode} from "../../AgentMode";
 import {ApprovalOptionId} from "../../permissions/option-ids";

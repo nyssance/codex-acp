@@ -1,7 +1,7 @@
 import {mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {expect, it} from "vitest";
+import {expect, it} from "bun:test";
 import {ModelAliases} from "../alwith/codex/modelAliases";
 
 it("retains full native and provider capabilities under persisted model aliases", () => {

@@ -2,7 +2,7 @@ import {once} from "node:events";
 import {copyFileSync, mkdtempSync, mkdirSync, rmSync} from "node:fs";
 import {homedir, tmpdir} from "node:os";
 import {join} from "node:path";
-import {expect, it, vi} from "vitest";
+import {expect, it, vi} from "bun:test";
 import {CodexAcpClient} from "../../../CodexAcpClient";
 import {CodexAcpServer} from "../../../CodexAcpServer";
 import {CodexAppServerClient} from "../../../CodexAppServerClient";

@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it, vi} from "bun:test";
 import {connectSession, itemStarted, sessionId} from "./v2-prompt-harness";
 
 describe.each([1, 2] as const)("ACP v%s session interaction teardown", version => {

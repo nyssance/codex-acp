@@ -1,4 +1,4 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 import {AgentMessageTextStream, renderAgentMessageText} from "../agent-message-text/AgentMessageText";
 
 const cwd = "/repo";
