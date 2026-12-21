@@ -135,7 +135,7 @@ it("streams HTTP through the native channel preserving auth, host and status", a
     const port = await listen(upstream);
     const opens = await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);
-    const response = await fetch(route + "/responses?test=1", {
+    const response = await fetch(`${route}/responses?test=1`, {
         method: "POST",
         headers: {authorization: "Bearer upstream-only"},
         body: '{"input":[]}',
@@ -173,7 +173,7 @@ it("cancels a pending native HTTP request when HTTP is aborted", async () => {
     });
     const route = await proxy().route("https://example.test/v1");
     const abort = new AbortController();
-    const result = fetch(route + "/responses", {
+    const result = fetch(`${route}/responses`, {
         method: "POST",
         body: '{"input":[]}',
         signal: abort.signal,
@@ -191,7 +191,7 @@ it("forwards native network failures without leaking the endpoint token", async 
         return false;
     });
     const route = await proxy().route("https://example.test/v1");
-    const response = await fetch(route + "/responses", {
+    const response = await fetch(`${route}/responses`, {
         method: "POST",
         body: '{"input":[]}',
     });
@@ -220,14 +220,14 @@ it.each(["http", "websocket"])("identifies a reset before the native %s bridge r
     );
     const route = await proxy().route("https://example.test/v1");
     if (transport === "http") {
-        const response = await fetch(route + "/responses", {
+        const response = await fetch(`${route}/responses`, {
             method: "POST",
             body: '{"input":[]}',
         });
         expect(response.status).toBe(502);
         expect(await response.text()).toContain("ECONNRESET");
     } else {
-        const client = new WebSocket(route.replace("http:", "ws:") + "/responses");
+        const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`);
         cleanup.push(() => client.terminate());
         client.on("error", () => {});
         await expect(once(client, "open")).rejects.toThrow();
@@ -259,7 +259,7 @@ it("keeps Bun native HTTP forwarding on the loopback fetch transport", async () 
         return localFetch(url, options);
     });
     const route = await proxy().route("https://example.test/v1");
-    const response = await fetch(route + "/responses", {
+    const response = await fetch(`${route}/responses`, {
         method: "POST",
         body: '{"input":[]}',
     });
@@ -289,7 +289,7 @@ it("preserves WebSocket messages, close codes and reconnects over the native cha
     const opens = await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);
     for (let i = 0; i < 2; i++) {
-        const client = new WebSocket(route.replace("http:", "ws:") + "/responses", {headers: {authorization: "Bearer ws-only"}});
+        const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`, {headers: {authorization: "Bearer ws-only"}});
         cleanup.push(() => client.terminate());
         await once(client, "open");
         const message = once(client, "message");
@@ -309,7 +309,7 @@ it("keeps WebSocket handshake rejection available for auth recovery", async () =
     const port = await listen(server);
     await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);
-    const client = new WebSocket(route.replace("http:", "ws:") + "/responses");
+    const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`);
     cleanup.push(() => client.terminate());
     client.on("error", () => {});
     const [, response] = await once(client, "unexpected-response");
@@ -343,7 +343,7 @@ it("closes the upstream when a streaming HTTP response is cancelled", async () =
     await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);
     const abort = new AbortController();
-    const response = await fetch(route + "/responses", {
+    const response = await fetch(`${route}/responses`, {
         method: "POST",
         body: '{"input":[]}',
         signal: abort.signal,
@@ -360,7 +360,7 @@ it("closes WebSockets when their native upstream disconnects", async () => {
     const port = await listen(server);
     await bridge();
     const route = await proxy().route(`https://example.test:${port}/v1`);
-    const client = new WebSocket(route.replace("http:", "ws:") + "/responses");
+    const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`);
     cleanup.push(() => client.terminate());
     await once(client, "open");
     const closed = once(client, "close");
@@ -375,7 +375,7 @@ it("closes open WebSockets when the proxy owner stops", async () => {
     await bridge();
     const owner = proxy();
     const route = await owner.route(`https://example.test:${port}/v1`);
-    const client = new WebSocket(route.replace("http:", "ws:") + "/responses");
+    const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`);
     cleanup.push(() => client.terminate());
     await once(client, "open");
     const closed = once(client, "close");

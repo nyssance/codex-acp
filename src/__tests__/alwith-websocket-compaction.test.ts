@@ -32,7 +32,7 @@ async function connect(reply: (request: Record<string, any>, index: number) => A
     const proxy = new ResponsesProxy("external");
     cleanup.push(() => proxy.close());
     const route = await proxy.route(`http://127.0.0.1:${address.port}/v1`);
-    const client = new WebSocket(route.replace("http:", "ws:") + "/responses");
+    const client = new WebSocket(`${route.replace("http:", "ws:")}/responses`);
     cleanup.push(() => client.terminate());
     await once(client, "open");
     return {client, requests};

@@ -13,7 +13,7 @@ const requestId = 'history:"quoted"';
 function fixture(contents: string[]) {
     const stored = contents.map((text, index) => ({
         turnId: "turn", startedAtMs: 1, completedAtMs: 2,
-        item: {type: "agentMessage", id: "m" + index, text, memoryCitation: null},
+        item: {type: "agentMessage", id: `m${index}`, text, memoryCitation: null},
     }));
     const frames: number[] = [];
     const source = {
@@ -63,7 +63,7 @@ it.each([false, 1, "", "invalid"])("still rejects malformed fragment continuatio
 });
 
 it.each([{sizes: [9, 9]}, {sizes: [17]}, {sizes: [34]}, {sizes: [17, 17]}])("preserves IDs and content across bounded frames for $sizes MiB", async ({sizes}) => {
-    const texts = sizes.map((size, i) => String.fromCharCode(65 + i).repeat(size * MiB - 1) + "界");
+    const texts = sizes.map((size, i) => `${String.fromCharCode(65 + i).repeat(size * MiB - 1)}界`);
     const {request} = fixture(texts);
     let page = await readFramedHistoryPage("s", "/work", null, request);
     let merged = page.session;
@@ -74,7 +74,7 @@ it.each([{sizes: [9, 9]}, {sizes: [17]}, {sizes: [34]}, {sizes: [17, 17]}])("pre
         merged = prependHistory(merged, retry.session);
         page = retry;
     }
-    expect(merged.items.map(item => item.id)).toEqual(texts.map((_, i) => "m" + i));
+    expect(merged.items.map(item => item.id)).toEqual(texts.map((_, i) => `m${i}`));
     expect(merged.items.flatMap(item => item.kind === "assistant" ? [hash(textOf(item.content))] : [])).toEqual(texts.map(hash));
 });
 
@@ -88,7 +88,7 @@ it("rejects a changed fragment series instead of combining revisions", async () 
 });
 
 it("keeps a live message update when an older page for the same turn arrives", async () => {
-    const texts = Array.from({length: 31}, (_, i) => "answer " + i);
+    const texts = Array.from({length: 31}, (_, i) => `answer ${i}`);
     const {request} = fixture(texts);
     const newest = await readFramedHistoryPage("s", "/work", null, request);
     expect(newest.cursor).not.toBeNull();
@@ -101,7 +101,7 @@ it("keeps a live message update when an older page for the same turn arrives", a
     const merged = prependHistory(live, last.session);
     expect(last.cursor).toBeNull();
     expect(last.turnIds).toEqual(["turn"]);
-    expect(merged.items.map(item => item.id)).toEqual(texts.map((_, i) => "m" + i));
+    expect(merged.items.map(item => item.id)).toEqual(texts.map((_, i) => `m${i}`));
     const tail = merged.items.at(-1)!;
     expect(tail.kind === "assistant" && textOf(tail.content)).toBe("live update");
 });

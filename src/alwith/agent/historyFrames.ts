@@ -25,11 +25,11 @@ export async function framedItems(
         const digest = createHash("sha256").update(item).digest("hex");
         const part = continuation ? Number(continuation.split(":")[1]) : 0;
         const offset = part * PART_BYTES;
-        if ((continuation && continuation !== digest + ":" + part) || !Number.isSafeInteger(offset) || offset < 0 || offset >= item.length)
+        if ((continuation && continuation !== `${digest}:${part}`) || !Number.isSafeInteger(offset) || offset < 0 || offset >= item.length)
             throw historyError("history_changed", "History item changed during transfer; retry this page", true);
         const end = Math.min(offset + PART_BYTES, item.length);
         const result = {...page, items: [], fragment: item.subarray(offset, end).toString("base64"),
-            fragmentDigest: digest, fragmentPart: part, nextFragment: end < item.length ? digest + ":" + (part + 1) : null};
+            fragmentDigest: digest, fragmentPart: part, nextFragment: end < item.length ? `${digest}:${part + 1}` : null};
         if (Buffer.byteLength(JSON.stringify(result)) > resultBytes)
             throw historyError("history_page_too_large", "History metadata exceeds the transport frame", false);
         return result;

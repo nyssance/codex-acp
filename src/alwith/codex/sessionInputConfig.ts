@@ -12,7 +12,7 @@ function inputJson(value: unknown, depth = 0): InputJson {
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (Array.isArray(value)) return value.map(item => inputJson(item, depth + 1));
     if (value && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null))
-        return Object.fromEntries(Object.keys(value).sort().map(key => [key, inputJson((value as Record<string, unknown>)[key], depth + 1)]));
+        return Object.fromEntries(Object.keys(value).toSorted().map(key => [key, inputJson((value as Record<string, unknown>)[key], depth + 1)]));
     throw new Error("Session input config must contain only JSON values");
 }
 

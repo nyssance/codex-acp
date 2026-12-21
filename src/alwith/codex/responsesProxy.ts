@@ -104,9 +104,9 @@ export function paymentRequiredNotice(host: string, bytes: Buffer, encoding: str
     const error = typeof parsed === "object" && parsed !== null && "error" in parsed ? (parsed as {error: unknown}).error : null;
     const message =
         typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : text;
-    const notice = `${host} returned HTTP 402 Payment Required${message ? `: ${message}` : ""}`.replace(/\s+/g, " ").slice(0, 512);
+    const notice = `${host} returned HTTP 402 Payment Required${message ? `: ${message}` : ""}`.replaceAll(/\s+/g, " ").slice(0, 512);
     // A header value is ASCII; other characters are kept as escapes rather than dropped.
-    return notice.replace(/[^\x20-\x7e]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    return notice.replaceAll(/[^\x20-\x7e]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 function usageLimitHeaders(notice: string): Record<string, string> {
@@ -294,7 +294,7 @@ export class ResponsesProxy {
                 : Object.fromEntries(
                       Object.entries(headers)
                           .map(([name, value]) => [name.toLowerCase(), value])
-                          .sort(([a], [b]) => a!.localeCompare(b!)),
+                          .toSorted(([a], [b]) => a!.localeCompare(b!)),
                   );
         let token = [...this.routes].find(
             ([key, value]) =>

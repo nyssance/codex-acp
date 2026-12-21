@@ -42,7 +42,7 @@ const LOCK = {realpath: false, stale: 30_000, retries: {retries: 40, minTimeout:
 const SIGNED_IN_PAGE = page("Signed in", "You can close this tab and return to the application.");
 
 function page(title: string, message: string): string {
-    const escape = (text: string) => text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+    const escape = (text: string) => text.replaceAll(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
     return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title></head>`
         + `<body style="font-family:system-ui,sans-serif;text-align:center;padding:4rem"><h2>${escape(title)}</h2><p>${escape(message)}</p></body></html>`;
 }

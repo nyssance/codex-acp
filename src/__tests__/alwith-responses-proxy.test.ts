@@ -969,7 +969,7 @@ describe("an exhausted balance reported as HTTP 402", () => {
         );
         expect(
             paymentRequiredNotice("gateway.example", Buffer.from('{"error":{"message":"余额不足"}}'), undefined, "application/json"),
-        ).toBe("gateway.example returned HTTP 402 Payment Required: \\u4f59\\u989d\\u4e0d\\u8db3");
+        ).toBe(String.raw`gateway.example returned HTTP 402 Payment Required: \u4f59\u989d\u4e0d\u8db3`);
         expect(() => paymentRequiredNotice("gateway.example", Buffer.from("x"), "compress", undefined)).toThrow(
             "Unsupported upstream content-encoding: compress",
         );

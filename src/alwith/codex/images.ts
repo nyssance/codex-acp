@@ -110,9 +110,9 @@ async function imageServiceError(response: Response, authToken: string): Promise
     const message = messages
         .join("; ")
         .replaceAll(authToken, "[redacted]")
-        .replace(/Bearer\s+[^\s",;]+/gi, "Bearer [redacted]")
-        .replace(/data:image\/[^;]+;base64,[A-Za-z0-9+/=]+/g, "[image data]")
-        .replace(/\p{Cc}/gu, " ")
+        .replaceAll(/Bearer\s+[^\s",;]+/gi, "Bearer [redacted]")
+        .replaceAll(/data:image\/[^;]+;base64,[A-Za-z0-9+/=]+/g, "[image data]")
+        .replaceAll(/\p{Cc}/gu, " ")
         .slice(0, 1400);
     return new Error(`Image generation failed (HTTP ${response.status})${message ? `: ${message}` : ""}`);
 }

@@ -23,7 +23,7 @@ export async function readFramedItems(request: Request, params: Record<string, u
         const bytes = Uint8Array.fromBase64(page.fragment);
         pieces.push(decoder.decode(bytes, {stream: page.nextFragment !== null}));
         if (page.nextFragment === null) return {...page, items: [object(JSON.parse(pieces.join("")))]};
-        fragment = digest + ":" + (part + 1);
+        fragment = `${digest}:${part + 1}`;
         if (page.nextFragment !== fragment) throw new Error("Invalid history continuation");
     }
 }
