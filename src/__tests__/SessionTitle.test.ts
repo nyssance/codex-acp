@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {listedSessionTitle, MAX_SESSION_TITLE_LENGTH, normalizeSessionTitle} from "../SessionTitle";
 
 describe("normalizeSessionTitle", () => {

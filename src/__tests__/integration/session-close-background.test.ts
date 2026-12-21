@@ -5,7 +5,7 @@ import {once} from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import {Readable, Writable} from "node:stream";
-import {expect, it, vi} from "bun:test";
+import {expect, it, vi} from "vitest";
 import {AgentMode} from "../../AgentMode";
 import {ApprovalOptionId} from "../../permissions/option-ids";
 import {removeDirectoryWithRetry, writeCodexHomeConfig} from "../acp-test-utils";

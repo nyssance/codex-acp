@@ -1,10 +1,10 @@
-import {afterEach, describe, expect, test, vi} from "bun:test";
+import {afterEach, describe, expect, test, vi} from "vitest";
 import {generateImage} from "../../alwith/codex/images";
 import type {AppServerClient} from "../../alwith/codex/AppServerClient";
 import {AcpToolCallRenderer} from "../../tool-calls/AcpToolCallRenderer";
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import {DynamicToolReporter, displayBlock} from "../../tool-calls/reporters/DynamicToolReporter";
-await vi.mock("../../alwith/codex/nativeFetch", () => ({nativeFetch: vi.fn()}));
+vi.mock("../../alwith/codex/nativeFetch", () => ({nativeFetch: vi.fn()}));
 import {nativeFetch} from "../../alwith/codex/nativeFetch";
 const request = vi.mocked(nativeFetch);
 const routing = {

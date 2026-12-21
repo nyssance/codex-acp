@@ -1,5 +1,5 @@
 import * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {afterEach, beforeEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import type {ServerNotification} from "../../app-server";
 import type {CodexErrorInfo} from "../../app-server/v2";
 import {

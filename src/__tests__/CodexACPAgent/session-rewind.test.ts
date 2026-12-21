@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import type {ServerNotification} from "../../app-server";
 import type {Thread, ThreadItem, Turn, TurnStatus} from "../../app-server/v2";
 import {OPENAI_PROVIDER_ID} from "../../CodexAcpClient";

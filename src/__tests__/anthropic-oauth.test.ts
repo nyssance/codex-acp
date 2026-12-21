@@ -1,4 +1,4 @@
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import {anthropicResponses, type MessagesUpstream} from "../alwith/codex/anthropicMessages";
 
 const body = JSON.stringify({model: "claude-sonnet-4-6", stream: true, input: "Reply OK", max_output_tokens: 32});

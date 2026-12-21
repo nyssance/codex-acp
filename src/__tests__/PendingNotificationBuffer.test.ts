@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import type {ServerNotification} from "../app-server";
 import {logger} from "../Logger";
 import {PendingNotificationBuffer} from "../subagents/PendingNotificationBuffer";

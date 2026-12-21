@@ -1,12 +1,12 @@
 import {mkdtemp, rm, writeFile} from "node:fs/promises";
 import {homedir, tmpdir} from "node:os";
 import {join, resolve} from "node:path";
-import {afterEach, describe, expect, it, onTestFinished, vi} from "bun:test";
+import {afterEach, describe, expect, it, onTestFinished, vi} from "vitest";
 import {OPENAI_PROVIDER_ID} from "../../CodexAcpClient";
 import {createTestModel} from "../acp-test-utils";
 import {codexResponse, connectSession, createThread, createTurn, cwd, sessionId, userMessageItem, type PromptSession} from "./v2-prompt-harness";
 
-await vi.mock("../../ModelCatalog", async (importOriginal) => ({
+vi.mock("../../ModelCatalog", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../ModelCatalog")>(),
     // The model list test reads the options of the session, not the catalog of the app-server.
     readBundledModelCatalog: vi.fn(async () => ({models: []})),

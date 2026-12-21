@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {
     execCommandResponse, functionCallResponse, startMockResponsesServer, type MockResponsesServer,
 } from "./integration/mock-responses-server";

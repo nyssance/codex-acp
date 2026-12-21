@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {ACPSessionConnection, AcpV2Connection} from "../../ACPSessionConnection";
 import {publishAirSessionMetadata} from "../../AirExtension";
 import {CodexEventHandler, SessionFailureIds} from "../../CodexEventHandler";

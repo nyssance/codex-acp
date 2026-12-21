@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "bun:test";
+import {afterEach, describe, expect, it} from "vitest";
 import {once} from "node:events";
 import {createServer} from "node:http";
 import WebSocket, {WebSocketServer} from "ws";

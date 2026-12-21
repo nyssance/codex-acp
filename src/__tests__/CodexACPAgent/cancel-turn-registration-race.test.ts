@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {createCodexMockTestFixture, createTestModel, type CodexMockTestFixture} from "../acp-test-utils";
 import type {CodexAcpServer} from "../../CodexAcpServer";
 import type {CodexAcpClient} from "../../CodexAcpClient";

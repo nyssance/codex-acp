@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {
     connectSession, createTurn, dump, itemCompleted, itemStarted, settle, stateUpdates,
     turnCompleted, turnStarted, userMessageItem, type PromptSession,

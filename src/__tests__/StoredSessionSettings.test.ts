@@ -2,10 +2,10 @@ import {appendFile, mkdtemp, open, rename, rm, utimes, writeFile} from "node:fs/
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {zstdCompressSync} from "node:zlib";
-import {afterEach, beforeEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {StoredSessionSettings} from "../StoredSessionSettings";
 
-await vi.mock("node:fs/promises", async importOriginal => {
+vi.mock("node:fs/promises", async importOriginal => {
     const fs = await importOriginal<typeof import("node:fs/promises")>();
     return {...fs, open: vi.fn(fs.open)};
 });

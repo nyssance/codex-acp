@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "bun:test";
+import {afterEach, expect, it, vi} from "vitest";
 import type {ThreadItem} from "../../app-server/v2";
 import {
     connectSession,

@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import {AgentMode} from "../AgentMode";
 import {DEFAULT_COLLABORATION_MODE} from "../CollaborationModeConfig";
-import {afterEach, beforeEach, expect, vi} from "bun:test";
+import {afterEach, beforeEach, expect, vi} from "vitest";
 import type {Model, ReasoningEffortOption, Turn} from "../app-server/v2";
 import {CodexSubagentEventRouter} from "../subagents/CodexSubagentEventRouter";
 import {CodexEventHandler, SessionFailureIds} from "../CodexEventHandler";

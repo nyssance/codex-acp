@@ -1,5 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {ACPSessionConnection, AcpV2Connection, type AcpV2ClientConnection} from "../ACPSessionConnection";
 import {AcpClientDelivery} from "../AcpClientDelivery";
 import {AcpV2Replay, type ReplayedEntities, toV2ReplayUpdates} from "../AcpV2Replay";

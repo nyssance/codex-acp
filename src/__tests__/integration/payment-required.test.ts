@@ -1,5 +1,5 @@
 // Real codex-acp + real `codex app-server`; only the model is a local mock.
-import {afterEach, beforeEach, expect, it} from "bun:test";
+import {afterEach, beforeEach, expect, it} from "vitest";
 import type {SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {connectAndLogin, describeIntegration, openSession, sendPrompt, spawnAgent, stopAll} from "./integration-fixture";
 import {type MockResponsesServer, startMockResponsesServer} from "./mock-responses-server";

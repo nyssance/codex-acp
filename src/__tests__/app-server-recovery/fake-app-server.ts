@@ -1,6 +1,6 @@
 import {EventEmitter} from "node:events";
 import {PassThrough} from "node:stream";
-import {vi} from "bun:test";
+import {vi} from "vitest";
 import type {MessageConnection} from "vscode-jsonrpc/node";
 import {ResponseError, ErrorCodes, ConnectionError, ConnectionErrors} from "vscode-jsonrpc/node";
 import type {CodexConnection} from "../../CodexJsonRpcConnection";

@@ -1,6 +1,6 @@
 import {once} from "node:events";
 import {createServer, type Server} from "node:http";
-import {afterEach, describe, expect, it} from "bun:test";
+import {afterEach, describe, expect, it} from "vitest";
 
 import {ResponsesProxy} from "../alwith/codex/responsesProxy";
 

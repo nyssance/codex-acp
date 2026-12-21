@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process";
 import {appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {expect, it, onTestFinished} from "bun:test";
+import {expect, it, onTestFinished} from "vitest";
 import {createSpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {connectAndLogin, describeIntegration} from "./integration-fixture";
 import {startMockResponsesServer} from "./mock-responses-server";

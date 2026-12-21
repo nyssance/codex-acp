@@ -1,6 +1,6 @@
 // noinspection ES6RedundantAwait
 
-import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi, setDefaultTimeout} from 'bun:test';
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 import {mkdir, mkdtemp, realpath, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -25,8 +25,7 @@ import {GOAL_CONTROL_METHOD, SESSION_STEERING_METHOD} from "../../AcpExtensions"
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import type {McpStartupResult} from "../../mcp/McpStartupTracker";
 
-describe('ACP server test', () => {
-    setDefaultTimeout(40_000);
+describe('ACP server test', { timeout: 40_000 }, () => {
 
     let fixture: TestFixture;
     beforeEach(() => {
@@ -4167,7 +4166,7 @@ describe('ACP server test', () => {
         fixture.clearAcpConnectionDump();
         await codexAcpAgent.prompt({sessionId: newSessionResponse.sessionId, prompt: prompt });
         const transportDump = fixture.getAcpConnectionDump([]);
-        expect(transportDump).toContain(`**Session:** \`${newSessionResponse.sessionId}\``);
+        expect(transportDump).contain(`**Session:** \`${newSessionResponse.sessionId}\``);
     });
 
     const mockModels: Model[] = [

@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'bun:test';
+import {describe, expect, it, vi} from 'vitest';
 import {ACPSessionConnection, type AcpClientConnection} from '../../ACPSessionConnection';
 import {CodexSubagentEventRouter, type SubagentModels} from '../../subagents/CodexSubagentEventRouter';
 import {createModelConfigOption} from '../../ModelConfigOption';

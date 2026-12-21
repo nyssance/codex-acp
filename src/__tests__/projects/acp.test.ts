@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, test, vi} from "bun:test";
+import {afterEach, describe, expect, test, vi} from "vitest";
 import {connectSession, codexResponse, createThread, type PromptSession} from "../CodexACPAgent/v2-prompt-harness";
 
 const clients: PromptSession[] = [];

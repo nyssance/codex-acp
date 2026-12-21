@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'bun:test';
+import {afterEach, describe, expect, it} from 'vitest';
 import type {ServerNotification} from '../../app-server';
 import type {Thread} from '../../app-server/v2';
 import {

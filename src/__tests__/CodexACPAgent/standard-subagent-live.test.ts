@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {fileURLToPath} from "node:url";
 import type {ServerNotification} from "../../app-server";
 import type {ThreadItem} from "../../app-server/v2";

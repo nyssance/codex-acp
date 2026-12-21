@@ -1,10 +1,10 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {createCodexMockTestFixture, createTestSessionState, stubGatewayModelListing} from "../acp-test-utils";
 import {CodexAcpClient, CUSTOM_GATEWAY_PROVIDER_ID, OPENAI_PROVIDER_ID} from "../../CodexAcpClient";
 import {readBundledModelCatalog} from "../../ModelCatalog";
 
-await vi.mock("../../ModelCatalog", async (importOriginal) => ({
+vi.mock("../../ModelCatalog", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../ModelCatalog")>(),
     readBundledModelCatalog: vi.fn(async () => ({
         models: [{slug: "model-id", visibility: "list", priority: 1, base_instructions: "instructions", context_window: 272_000}],

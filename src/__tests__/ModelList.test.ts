@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createTestModel} from "./acp-test-utils";
 import {
     MODEL_LIST_RETRY_DELAY_MS,

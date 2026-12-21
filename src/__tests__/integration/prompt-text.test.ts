@@ -1,5 +1,5 @@
 // Real codex-acp + real `codex app-server`; only the model is a local mock.
-import {afterEach, beforeEach, expect, it} from "bun:test";
+import {afterEach, beforeEach, expect, it} from "vitest";
 import {globSync} from "node:fs";
 import {mkdir, rename, writeFile} from "node:fs/promises";
 import path from "node:path";

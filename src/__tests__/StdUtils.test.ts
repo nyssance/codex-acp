@@ -1,5 +1,5 @@
 import {PassThrough, Writable} from "node:stream";
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {createJsonStream, createJSONRPCReader, createLineWriter, settledWithin} from "../StdUtils";
 
 function read(chunks: Buffer[]): Promise<unknown[]> {

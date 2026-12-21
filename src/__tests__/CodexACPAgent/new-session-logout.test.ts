@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";
 import {ModelId} from "../../ModelId";
 import {ResponseError, type MessageConnection} from "vscode-jsonrpc/node";

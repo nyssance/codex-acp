@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {createModelConfigOption, createReasoningEffortConfigOption, formatModelDisplayName} from "../ModelConfigOption";
 import {createTestModel} from "./acp-test-utils";
 

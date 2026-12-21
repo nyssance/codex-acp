@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {developerText, findPromptRequest} from "./integration/model-request";
 
 const message = (role: string, text: string) => ({

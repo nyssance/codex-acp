@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import type {Thread, ThreadItem, Turn, TurnStatus} from "../../app-server/v2";
 import {connectSession, createThread, createTurn, dump, sessionId, userMessageItem, type PromptSession} from "./v2-prompt-harness";
 

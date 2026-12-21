@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {ResponseError} from "vscode-jsonrpc/node";
 import {PROVIDERS_MODELS_METHOD} from "../../AcpExtensions";
 import {connectAirSession} from "./v2-prompt-harness";

@@ -2,7 +2,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {vi} from "bun:test";
+import {vi} from "vitest";
 import packageJson from "../../../package.json";
 import {createCodexMockTestFixture, createTestModel, type MethodCallEvent} from "../acp-test-utils";
 import {SESSION_ID, TURN_ID, type Scenario} from "./scenarios";

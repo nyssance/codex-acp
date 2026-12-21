@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import type {Thread, ThreadItem} from "../../app-server/v2";
 import {
     agentMessageDelta, connectSession, createThread, createTurn, dump, itemCompleted, sessionId, settle,

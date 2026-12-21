@@ -1,6 +1,6 @@
 // noinspection ES6RedundantAwait
 
-import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi, setDefaultTimeout} from 'bun:test';
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 import {execFileSync} from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
@@ -10,8 +10,7 @@ import {startCodexConnection} from "../../CodexJsonRpcConnection";
 import {createBaseTestFixture, DISABLE_PLUGINS_TOML, removeDirectoryWithRetry, type TestFixture} from "../acp-test-utils";
 import {startHttpMcpServer} from "../mock-http-mcp-server";
 
-describe('MCP config merge across configured MCP servers and ACP request', () => {
-    setDefaultTimeout(40_000);
+describe('MCP config merge across configured MCP servers and ACP request', { timeout: 40_000 }, () => {
 
     let codexHome: string;
     let projectPath: string;
@@ -84,8 +83,8 @@ enabled = false
         });
 
         const transportDump = fixture.getAcpConnectionDump([]);
-        expect(transportDump).toContain("**MCP servers:** ");
-        expect(transportDump).toContain("- `shared-mcp`");
+        expect(transportDump).contain("**MCP servers:** ");
+        expect(transportDump).contain("- `shared-mcp`");
     });
 
     it.each([

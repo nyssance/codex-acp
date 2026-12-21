@@ -1,6 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import path from "node:path";
-import {afterEach, expect, it} from "bun:test";
+import {afterEach, expect, it} from "vitest";
 import {AgentMode} from "../../../AgentMode";
 import {legacySetSessionModel} from "../../../AcpExtensions";
 import {

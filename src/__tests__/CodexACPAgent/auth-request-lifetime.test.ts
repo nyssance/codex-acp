@@ -1,10 +1,10 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import open from "open";
 import {AcpV2Connection} from "../../ACPSessionConnection";
 import type {CodexAcpServer} from "../../CodexAcpServer";
 import {connectSession, type PromptSession} from "./v2-prompt-harness";
 
-await vi.mock("open", () => ({default: vi.fn().mockResolvedValue(undefined)}));
+vi.mock("open", () => ({default: vi.fn().mockResolvedValue(undefined)}));
 
 function deferred() {
     let resolve!: () => void;

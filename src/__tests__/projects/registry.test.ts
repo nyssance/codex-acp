@@ -1,4 +1,4 @@
-import {describe, expect, test, vi} from "bun:test";
+import {describe, expect, test, vi} from "vitest";
 import type {Project} from "../../app-server/v2";
 import {CodexProjects, type ProjectPort} from "../../projects/registry";
 import {sessionGroup, type ProjectContext} from "../../projects/projection";

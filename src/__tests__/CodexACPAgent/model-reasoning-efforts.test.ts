@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import type {AnyMessage} from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import {createTestModel} from "../acp-test-utils";
 import {codexResponse, connectSession, createThread, cwd, sessionId} from "./v2-prompt-harness";

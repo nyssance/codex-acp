@@ -405,7 +405,7 @@ response bytes. Both paths preserve cancellation, status codes, and streaming;
 transport failures expose a sanitized error code without credential-bearing URLs.
 
 Local checks can run entirely with Bun (`bun run check`,
-`bun run test`, `bun build.mjs`, and
+`bun --bun node_modules/vitest/vitest.mjs run`, `bun build.mjs`, and
 `bun x tsc -p tsconfig.client.json`). Native-process test fixtures locate the
 installed Codex platform binary directly; test JavaScript child processes use
 `process.execPath` rather than a hard-coded `node` command.

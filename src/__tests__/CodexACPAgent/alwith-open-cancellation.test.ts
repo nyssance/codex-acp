@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "bun:test";
+import {afterEach, expect, it, vi} from "vitest";
 import {deferred} from "../acp-test-utils";
 import {connectSession, codexResponse, createThread, cwd, sessionId, settle, type PromptSession} from "./v2-prompt-harness";
 

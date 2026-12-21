@@ -1,4 +1,4 @@
-import {expect, test, vi} from "bun:test";
+import {expect, test, vi} from "vitest";
 import {CodexClient} from "../../client/CodexClient";
 
 test("a conversation another Codex client writes is shown read-only from its history", async () => {

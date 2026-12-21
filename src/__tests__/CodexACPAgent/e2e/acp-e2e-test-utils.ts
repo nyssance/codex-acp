@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, setDefaultTimeout} from "bun:test";
+import {describe, expect} from "vitest";
 import type {AgentMode} from "../../../AgentMode";
 import {CODEX_API_KEY_ENV_VAR, OPENAI_API_KEY_ENV_VAR} from "../../../CodexAuthMethod";
 import {createSpawnedAgentFixture, type SpawnedAgentFixture,} from "./spawned-agent-fixture";
@@ -20,10 +20,7 @@ export const RUN_E2E_TESTS = process.env["RUN_E2E_TESTS"] === "true";
 const DEFAULT_E2E_SUITE_TIMEOUT_MS = 60_000;
 
 export function describeE2E(name: string, factory: () => void, timeoutMs = DEFAULT_E2E_SUITE_TIMEOUT_MS): void {
-    describe.skipIf(!RUN_E2E_TESTS)(name, () => {
-        setDefaultTimeout(timeoutMs);
-        factory();
-    });
+    describe.skipIf(!RUN_E2E_TESTS)(name, {timeout: timeoutMs}, factory);
 }
 
 export function expectEndTurn(response: acp.PromptResponse): void {

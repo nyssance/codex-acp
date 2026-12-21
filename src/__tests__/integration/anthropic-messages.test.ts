@@ -1,7 +1,7 @@
 // Real codex-acp + real `codex app-server`; the Anthropic Messages endpoint is a local mock.
 import {createServer, type Server} from "node:http";
 import type {AddressInfo} from "node:net";
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import {connectAndLogin, describeIntegration, openSession, sendPrompt, spawnAgent, stopAll} from "./integration-fixture";
 import {startMockResponsesServer} from "./mock-responses-server";
 

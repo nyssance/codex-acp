@@ -2,7 +2,7 @@ import {appendFile, mkdtemp, rename, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {zstdCompressSync} from "node:zlib";
-import {afterEach, beforeEach, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import * as rollout from "../CodexRollout";
 import {StoredSubagentMessages} from "../subagents/StoredSubagentMessages";
 

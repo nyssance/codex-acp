@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import type {McpServerStatus} from "../app-server/v2";
 import {cleanErrorMessage, formatStatus, inlineCode, type McpServerEntry, toEntry} from "../mcp/McpStatusMarkdown";
 

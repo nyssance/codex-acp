@@ -1,7 +1,7 @@
 import {mkdtemp, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {afterEach, beforeEach, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {claudeAccessToken, claudeLogin, claudeLoginStatus, claudeLogout, claudeUsage} from "../alwith/codex/claudeLogin";
 
 const TOKEN_URL = "https://api.anthropic.com/v1/oauth/token";

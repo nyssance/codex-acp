@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import type {AnyMessage} from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import {AcpResponseDelivery} from "../AcpResponseDelivery";
 

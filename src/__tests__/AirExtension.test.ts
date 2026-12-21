@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {AIR_DIFF_PATCH_KEY, clientSupportsAirCapability} from "../AirExtension";
 
 describe("clientSupportsAirCapability", () => {

@@ -1,4 +1,4 @@
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import type {Turn, ThreadItemEntry} from "../app-server/v2";
 import {replayEntriesOfTurn, withReplayTurnMetadata} from "../ReplayHistory";
 

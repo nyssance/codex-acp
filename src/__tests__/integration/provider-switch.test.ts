@@ -1,5 +1,5 @@
 // Real Codex processes and isolated homes; only the model endpoints are mocked.
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import {connectAndLogin, describeIntegration, openSession, sendPrompt, spawnAgent, stopAll} from "./integration-fixture";
 import {startMockResponsesServer, textResponse} from "./mock-responses-server";
 

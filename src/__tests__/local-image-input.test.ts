@@ -1,6 +1,6 @@
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import {buildPromptItems} from "../CodexAcpClient";
 
 it("uses the native path for opted-in local image attachments and keeps existing image inputs", () => {

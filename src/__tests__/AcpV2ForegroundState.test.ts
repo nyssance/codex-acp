@@ -1,5 +1,5 @@
 import type * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {AcpV2ForegroundState} from "../AcpV2ForegroundState";
 
 function deferred() {

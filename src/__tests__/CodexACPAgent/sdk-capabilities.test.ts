@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {createRequire} from "node:module";
 import {Ajv2020} from "ajv/dist/2020.js";
 import {codexResponse, connectSession, createThread, cwd, sessionId} from "./v2-prompt-harness";

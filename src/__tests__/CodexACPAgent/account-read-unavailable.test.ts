@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
 import {ResponseError} from "vscode-jsonrpc/node";
 import * as acp from "@agentclientprotocol/sdk/unstable";

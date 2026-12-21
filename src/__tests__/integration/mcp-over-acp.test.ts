@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {Readable, Writable} from "node:stream";
 import {fileURLToPath} from "node:url";
-import {expect, it, vi} from "bun:test";
+import {expect, it, vi} from "vitest";
 import {createAcpAgentRouter} from "../../AcpAgentRouter";
 import {AgentMode} from "../../AgentMode";
 import {CodexAcpClient} from "../../CodexAcpClient";

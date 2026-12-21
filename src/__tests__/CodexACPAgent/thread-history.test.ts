@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import type {ThreadItem, ThreadItemEntry, ThreadItemsListParams, ThreadTurnsListParams, Turn} from "../../app-server/v2";
 import type {ThreadTurnsListTurn} from "../../HistoryPages";
 import {createCodexMockTestFixture, createTestModel} from "../acp-test-utils";

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {ACPSessionConnection, type AcpClientConnection} from "../ACPSessionConnection";
 import {CodexPlanStream} from "../CodexPlanStream";
 import {ClientCapabilities} from "../tool-calls/ClientCapabilities";

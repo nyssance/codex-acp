@@ -1,4 +1,4 @@
-import {expect, it, vi} from "bun:test";
+import {expect, it, vi} from "vitest";
 import {connectSession, sessionId} from "./v2-prompt-harness";
 
 it("waits for async transition completion and keeps the notification lane usable after rejection", async () => {

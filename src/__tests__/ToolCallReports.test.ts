@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {ToolCallReports} from "../ToolCallReports";
 
 describe("v2 tool-call reports", () => {

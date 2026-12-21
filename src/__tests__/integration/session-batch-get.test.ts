@@ -3,7 +3,7 @@ import {zstdCompressSync} from "node:zlib";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {expect, it} from "bun:test";
+import {expect, it} from "vitest";
 import {startCodexConnection} from "../../CodexJsonRpcConnection";
 import {createBaseTestFixture, writeCodexHomeConfig} from "../acp-test-utils";
 import {describeIntegration} from "./integration-fixture";

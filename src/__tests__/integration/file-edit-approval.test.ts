@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type {ForkSessionResponse, NewSessionResponse, ResumeSessionResponse, SessionOptionsResponse} from "@agentclientprotocol/sdk/unstable";
-import {afterEach, beforeEach, expect, it} from "bun:test";
+import {afterEach, beforeEach, expect, it} from "vitest";
 import {ApprovalOptionId} from "../../permissions/option-ids";
 import {createSpawnedAgentFixture, type SpawnedAgentFixture} from "../CodexACPAgent/e2e/spawned-agent-fixture";
 import {

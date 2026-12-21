@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from 'bun:test';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
 import {createCodexMockTestFixture, createTestSessionState} from "../acp-test-utils";

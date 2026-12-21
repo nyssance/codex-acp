@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {toV2CreateElicitationRequest} from "../AcpV2Elicitation";
 

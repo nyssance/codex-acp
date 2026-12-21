@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {ResponseError} from "vscode-jsonrpc";
 import {methods, type QuotaStatusUpdateNotification} from "@agentclientprotocol/sdk/unstable";
 import type {GetAccountRateLimitsResponse, RateLimitSnapshot} from "../../app-server/v2";

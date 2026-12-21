@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import type * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import type {ThreadItem} from "../../app-server/v2";
 import {

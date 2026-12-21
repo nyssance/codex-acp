@@ -3,7 +3,7 @@ import {type ChildProcessWithoutNullStreams, spawn} from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {Readable, Writable} from "node:stream";
-import {expect, vi} from "bun:test";
+import {expect, vi} from "vitest";
 import {ModelId} from "../../../ModelId";
 import {removeDirectoryWithRetry, writeCodexHomeConfig} from "../../acp-test-utils";
 import type {PermissionResponder} from "./permission-responders";

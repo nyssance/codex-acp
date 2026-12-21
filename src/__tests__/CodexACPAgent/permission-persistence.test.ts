@@ -1,4 +1,4 @@
-import {describe, expect, it} from "bun:test";
+import {describe, expect, it} from "vitest";
 import {AgentMode} from "../../AgentMode";
 import {codexResponse, connectSession, sessionId} from "./v2-prompt-harness";
 

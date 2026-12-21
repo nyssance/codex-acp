@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import type {CodexAppServerClient} from "../CodexAppServerClient";
 import {prepareCodexStartupConfig} from "../CodexConfigOverride";
 import {listCodexHooks, trustCodexHooks} from "../CodexHookTrust";

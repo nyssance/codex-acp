@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {
     codexResponse, connectSession, createThread, createTurn, cwd, sessionId, settle, stateUpdates,
     type PromptSession,

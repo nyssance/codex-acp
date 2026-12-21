@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {describe, expect, it, vi} from "bun:test";
+import {describe, expect, it, vi} from "vitest";
 import {AcpV2Connection} from "../../ACPSessionConnection";
 import {AIR_NATIVE_SUBAGENT_SESSIONS_KEY, withAirMeta} from "../../AirExtension";
 import {connectSession, cwd, itemCompleted, itemStarted, sessionId, turnStarted, userMessageItem} from "./v2-prompt-harness";

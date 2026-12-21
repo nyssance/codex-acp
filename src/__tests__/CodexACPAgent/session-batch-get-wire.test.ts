@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "bun:test";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +7,7 @@ import {connectAirSession} from "./v2-prompt-harness";
 import {deferred} from "../acp-test-utils";
 import type {Thread, ThreadItem} from "../../app-server/v2";
 
-await vi.mock("node:zlib", () => ({createZstdDecompress: undefined}));
+vi.mock("node:zlib", () => ({createZstdDecompress: undefined}));
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
