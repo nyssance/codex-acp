@@ -63,6 +63,7 @@
             "phase": "final_answer",
             "moderation": null,
             "memoryCitation": null,
+            "fileEnvironment": null,
             "delivery": null,
             "questions": null
           }
@@ -99,6 +100,7 @@
             "phase": "final_answer",
             "moderation": null,
             "memoryCitation": null,
+            "fileEnvironment": null,
             "delivery": null,
             "questions": null
           }
@@ -135,6 +137,7 @@
             "phase": "final_answer",
             "moderation": null,
             "memoryCitation": null,
+            "fileEnvironment": null,
             "delivery": null,
             "questions": null
           }

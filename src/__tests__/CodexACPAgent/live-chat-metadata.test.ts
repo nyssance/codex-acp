@@ -36,6 +36,7 @@ it("reserves native message order, keeps phases and records bounded turn timing 
         phase,
         moderation: null,
         memoryCitation: null,
+        fileEnvironment: null,
         delivery: null,
         questions: null,
     });

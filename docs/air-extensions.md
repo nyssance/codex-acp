@@ -66,10 +66,12 @@ Only these differences are allowed:
   edited file paths in the tool call's standard `locations`,
   and the command that Codex runs in the `rawInput` of a command and of its approval.
 - Feature changes for every client: the `/mcp` command has a new description and an input hint.
-  The adapter advertises [`auth.status`](auth-status.md) and sends `auth/status_update`; the interim `_auth/status_update` and the v1 `authentication/status` and `authentication/logout` methods are gone.
+  The adapter advertises [`auth.status`](auth-status.md) and sends `auth/status_update` alongside the legacy `_auth/status_update`.
   Session `configOptions` list model, reasoning effort, speed (Standard, Fast, Ultrafast), permissions mode, and collaboration mode
   in that order, omitting unavailable options.
-  The first recorded text prompt starts automatic naming during the turn. Its text supplies the fallback title if generation or saving fails.
+  The adapter advertises [ephemeral sessions](ephemeral-sessions.md) to every client.
+  V1 clients that opt in to [per-call token usage](token-usage.md) receive `token_usage` updates in place of the deprecated `PromptResponse.usage` field.
+  The first recorded text prompt starts automatic naming in a persistent session. Its text supplies the fallback title if generation or saving fails, and the display title in an ephemeral session.
 - The client gets no AIR-only key.
   That is no `_meta.jetbrains.air` key and none of the earlier keys in [Removed keys](#removed-keys).
 - The output of a command arrives once, in the chunks or in `content`, as [Zed conventions](#zed-conventions) describe.
@@ -80,11 +82,12 @@ See [JetBrains shared keys](#jetbrains-shared-keys) and [Zed conventions](#zed-c
 [Codex items and ACP fields](#codex-items-and-acp-fields) lists the fields of each client.
 
 The scenario tests in `src/__tests__/scenarios/` record every outbound message for three client profiles.
-This includes the `auth/status_update` notification and the `available_commands_update` of the session start.
+This includes the `_auth/status_update` notification and the `available_commands_update` of the session start.
 The profiles are a plain ACP client, Zed, and AIR.
 The tests validate only the standard ACP messages against the ACP schema.
 The ACP schema does not define the AIR session updates of subagents and async tasks.
 For these updates, the tests check only the `SessionNotification` envelope: the `sessionId`, the update kind, and `_meta`.
+The ACP schema also defines no `_auth/status_update`, so the tests validate it against the payload in `src/AuthStatusMeta.ts`.
 They keep the AIR messages as snapshots, one message per line.
 They compare the messages of the plain client and of Zed with the messages of the adapter before these extensions.
 The comparison applies only the differences above.
@@ -265,7 +268,7 @@ The adapter keeps them where they are.
 | `is_mcp_tool_call` | tool call `_meta.is_mcp_tool_call: true` | Identifies an MCP tool call even when the first report is its completion. |
 | `is_mcp_tool_approval` | `session/request_permission` request `_meta.is_mcp_tool_approval: true` | The permission request approves an MCP tool call. |
 | `steering` | `initialize` response `_meta.steering = {supported: true}` | The agent accepts `_session/steering` for a running turn; see [session steering](steering.md). |
-| `quota` | `PromptResponse._meta.quota` | Token usage of the whole turn, the same counts as `PromptResponse.usage`: `token_count` and one `model_usage` entry for the current model, or `null` and `[]` when Codex reported no usage for the prompt, as for a prompt that started no turn. |
+| `quota` | `PromptResponse._meta.quota` | [Prompt totals](token-usage.md#prompt-totals) in `token_count` and one `model_usage` entry for the current model. When Codex reports no usage these are `null` and `[]`. |
 
 ## Auth source display
 
@@ -373,6 +376,7 @@ The other clients get the same fields as before the AIR extensions.
 | Guardian approval review | `toolCallId: guardian_assessment:<reviewId>`, `kind: think`, `title: "Guardian Review"`, `rawInput = {action}`. The verdict goes to `content`. Without `rawInputRendering`, one `Action: ...` text in `content`. | One text in `content` with the status, the action, the risk, the authorization, and the rationale. The start has the whole Codex event in `rawInput`, a later report in `rawOutput`. |
 | MCP elicitation shown as a permission | A standalone tool call with `rawInput = {serverName, description, schema}` or `{serverName, description, url}`. Without `rawInputRendering`, one copy of the question in `content`. | The same, with the question in `content`. |
 | `webSearch` | `kind: search`, a title that names the query or the page, `rawInput = {query, action}`. | A live report has `rawInput = {type, id, query, action}`. |
+| `sleep` | `kind: other`, a title such as `Sleep 60s` or `Sleep 500ms`, and `rawInput = {durationMs}`. A live call goes from `in_progress` to `completed`. Replay sends one completed call. | The same. |
 | `imageGeneration` | `kind: other`, `title: "Image generation"`. The revised prompt and the image go to `content`. A saved image without data goes to `content` as a resource link. | The start has `rawInput = {id}`. The end has `rawOutput = {status, revisedPrompt, result, savedPath}`, and no resource link. |
 | `plan` item (the Markdown plan of plan mode) | With `planContentDelta`, appended text in `plan_update`. | `plan_update` snapshots when the client shows plans. Otherwise the whole plan in one `agent_message_chunk` when the plan item completes. |
 | Turn plan (`turn/plan/updated`) | `plan_update` with an `items` plan when the client shows plans, otherwise standard `plan` with entries. See [Plans](plans.md). | The same. |
@@ -1551,7 +1555,7 @@ It adds this object to the `session/fork` request:
 
 AIR edits a user message by removing that message and everything after it from the Codex thread, in the same session: same session id, no fork.
 `_session/rewind` asks the agent for that, at a [session cursor](session-cursors.md).
-The standard method for it is [`session/rewind`](session-rewind.md). The extension differs in two ways: it refuses with `rewound: false` where the standard method stops the work, and it sends no `session_rewound` update.
+ACP v2 has a standard [`session/rewind`](session-rewind.md) method. The AIR extension returns `rewound: false` when work is running and sends no `session_rewound` update.
 
 The request:
 
@@ -1564,7 +1568,7 @@ The client keeps its own history then.
 
 - ACP v1 only. The agent lists `sessionRewind` in its `initialize` capabilities only for an AIR client that declares it. Every other client, and every ACP v2 client, gets the method not found (`-32601`).
 - `cursorId` is a cursor that the session announced with the `rewind` capability: the cursor before a turn that starts with a visible user message.
-  The agent adds `rewind` to a cursor only for a declared v1 client or a client that declared [`session.rewind`](session-rewind.md#capability), and only when the thread has paginated history and is not ephemeral: Codex cannot revert another thread. Other cursors keep `{ "fork": {} }`, and a request that names one fails with `-32602`.
+  The agent adds `rewind` to a cursor on v1 only for an AIR client that declares `sessionRewind` and only when the thread has paginated, persistent history. Other cursors keep `{ "fork": {} }`, and a request that names one fails with `-32602`. Ephemeral sessions have no cursors.
   The first turn has no cursor, so a client offers no edit for it.
 - The cut removes the cursor's turn and every later turn. The session no longer announces those cursors, and a request that names one fails with `-32602` as an unknown cursor.
 - A live v1 prompt is not reported to the client that sent it, so its cursor is anchored `after` the last entity that the client holds.

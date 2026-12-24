@@ -22,7 +22,10 @@
       "fork": {},
       "archive": {},
       "options": {},
-      "title": {}
+      "title": {},
+      "_meta": {
+        "ephemeral": {}
+      }
     },
     "auth": {
       "status": {}

@@ -176,7 +176,7 @@ export type Session = {
     configOptions: acp.SessionConfigOption[];
     usage: acp.UsageUpdate | null;
     lastTurnUsage: acp.Usage | null;
-    /** Token usage per turn, keyed by the turn's user message id (from the idle frame). */
+    /** Token usage per turn, keyed by the turn's user message id (from the idle frame, see `turnTotal`). */
     turnUsage: Record<string, acp.Usage>;
     /** When each turn closed (the idle frame arrived), likewise keyed by the id of the user message that started the turn. */
     turnEndedAt: Record<string, number>;
@@ -272,6 +272,35 @@ function patchChunkMeta(previous: Record<string, unknown> | null, incoming: unkn
 }
 
 /** The next timestamp: wall clock, but never equal to or before the previous one (see `Session.clock`). */
+/** The prompt total as codex-acp reports it in `_meta.quota` of the idle frame: fresh input, cache reads and cache writes do not overlap. */
+type QuotaTokenCount = {
+    totalTokens: number;
+    inputTokens: number;
+    cachedInputTokens: number;
+    cacheWriteInputTokens: number;
+    outputTokens: number;
+    reasoningOutputTokens: number;
+};
+
+/**
+ * The total of the turn that the idle frame closes. Agents on the schema before ACP SDK 2.16 send it as the frame's
+ * `usage`. codex-acp no longer does: its per-call `token_usage` updates overlap, and the total stays in `_meta.quota`.
+ */
+function turnTotal(idle: acp.IdleStateUpdate): acp.Usage | null {
+    const {usage} = idle as acp.IdleStateUpdate & {usage?: acp.Usage | null};
+    if (usage != null) return usage;
+    const count = (meta(idle._meta)?.["quota"] as {token_count?: QuotaTokenCount | null} | undefined)?.token_count;
+    if (count == null) return null;
+    return {
+        totalTokens: count.totalTokens,
+        inputTokens: count.inputTokens,
+        outputTokens: count.outputTokens,
+        thoughtTokens: count.reasoningOutputTokens,
+        cachedReadTokens: count.cachedInputTokens,
+        cachedWriteTokens: count.cacheWriteInputTokens,
+    };
+}
+
 function nextStamp(session: Session): number {
     return Math.max(Date.now(), session.clock + 1);
 }
@@ -657,7 +686,7 @@ function fold(session: Session, update: acp.SessionUpdate, options: ApplyOptions
                 const stopReason = idle.stopReason ?? null;
                 const failed =
                     stopReason === "error" || stopReason === "refusal" || stopReason === "max_tokens" || stopReason === "max_turn_requests";
-                const usage = idle.usage ?? null;
+                const usage = turnTotal(idle);
                 const turnUser = session.items.findLast(item => item.kind === "user" && item.echo !== "pending");
                 const sealed = sealTurn(session, options.policy);
                 const endedAt = nextStamp(sealed);

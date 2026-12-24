@@ -96,6 +96,44 @@ describe("grouping by turn", () => {
             totalTokens: 46,
         });
     });
+
+    test("a turn's usage is the prompt total of the idle frame when the agent reports calls separately", () => {
+        let session = createSession("s", "/tmp");
+        session = ask(session, "u1", "算一下");
+        // A call includes the cache reads in its input; the prompt total counts them apart.
+        session = feed(session, {
+            sessionUpdate: "token_usage",
+            usage: {totalTokens: 1200, inputTokens: 1000, cachedReadTokens: 400, cachedWriteTokens: 0, outputTokens: 200, thoughtTokens: 50},
+        });
+        session = say(session, "a1", "好");
+        session = feed(session, {
+            sessionUpdate: "state_update",
+            state: "idle",
+            stopReason: "end_turn",
+            _meta: {
+                quota: {
+                    token_count: {
+                        totalTokens: 1200, inputTokens: 600, cachedInputTokens: 400, cacheWriteInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 50,
+                    },
+                    model_usage: [],
+                },
+            },
+        });
+
+        const [turn] = turns(session);
+        expect(turn.usage).toEqual({
+            totalTokens: 1200, inputTokens: 600, cachedReadTokens: 400, cachedWriteTokens: 0, outputTokens: 200, thoughtTokens: 50,
+        });
+        expect(session.lastTurnUsage).toEqual(turn.usage);
+    });
+
+    test("a turn without a total on its idle frame has no usage", () => {
+        let session = createSession("s", "/tmp");
+        session = ask(session, "u1", "算一下");
+        session = feed(session, {sessionUpdate: "state_update", state: "idle", stopReason: "end_turn", _meta: {quota: {token_count: null, model_usage: []}}});
+
+        expect(turns(session)[0]!.usage).toBeNull();
+    });
 });
 
 describe("tool parentage", () => {

@@ -136,6 +136,23 @@ describe("ACP auth/status", () => {
         await vi.waitFor(() => expect(standardUpdates(fixture).at(-1)).toMatchObject({accounts: [{organization: "Personal"}]}));
     });
 
+    it.each([true, false])("publishes only what overlapping status responses missed (last response delivered: %s)", async delivered => {
+        const fixture = createCodexMockTestFixture();
+        const agent = fixture.getCodexAcpAgent();
+        const read = mockAccount(fixture, {type: "apiKey"});
+        await initializeAndAwaitFirstPush(fixture);
+        fixture.clearAcpConnectionDump();
+        const writes: ((success: boolean) => void)[] = [];
+        await agent.authStatus(undefined, done => writes.push(done));
+        read.mockResolvedValue({workspaceRouting: null, account: null, requiresOpenaiAuth: true, userId: null});
+        fixture.sendServerNotification({method: "account/updated", params: {authMode: null, planType: null, reason: null}});
+        const signedOut = await agent.authStatus(undefined, done => writes.push(done));
+        writes[0]!(true);
+        expect(standardUpdates(fixture)).toEqual([]);
+        writes[1]!(delivered);
+        expect(standardUpdates(fixture)).toEqual(delivered ? [] : [signedOut]);
+    });
+
     it("keeps a newer sign-out when a status refresh returns an older account", async () => {
         const fixture = createCodexMockTestFixture();
         const agent = fixture.getCodexAcpAgent();

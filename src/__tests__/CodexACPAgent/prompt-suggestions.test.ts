@@ -16,7 +16,7 @@ const airCapabilities = {_meta: {jetbrains: {air: {version: 1}}}};
 const standardCapabilities = {session: {promptSuggestions: {}}};
 
 function agentMessage(text: string, phase: "commentary" | "final_answer" | null): ThreadItem {
-    return {type: "agentMessage", id: `msg-${phase}`, text, phase, moderation: null, memoryCitation: null, delivery: null, questions: null};
+    return {type: "agentMessage", id: `msg-${phase}`, text, phase, moderation: null, memoryCitation: null, fileEnvironment: null, delivery: null, questions: null};
 }
 
 /** The `promptSuggestions` values of the session info updates the client received, in order. */

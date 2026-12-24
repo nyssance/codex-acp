@@ -46,6 +46,15 @@
 - For each behavior the docs promise, including what is omitted or rejected, have a test that would fail if it broke.
 - Use `/run-codex` skill (`.agents/skills/run-codex/`) to test with real Codex and observe actual events.
 
+## Codex Compatibility
+
+`minimumCodexVersion` in `package.json` tells clients when they can reuse an installed `codex` through `CODEX_PATH`. Keep it at the oldest Codex that the adapter can use for both ACP v1 and v2.
+
+- CI runs the integration tests with that version. To run them locally: `CODEX_PATH=/absolute/path/to/codex npm run test:integration`.
+- Integration tests must start Codex through `CODEX_PATH` when it is set, not the bundled binary directly.
+- The generated types describe the bundled Codex. Treat a field, method or event that is newer than the minimum as optional at runtime, even where the type requires it.
+- Raise the minimum only if required behavior breaks without a working fallback. Verify the first working release, reproduce the failure on its predecessor, and record both in the PR.
+
 ## Pull Requests
 
 - Use conventional commit titles. Review upstream merges before merging them; a merged PR never publishes a package by itself.

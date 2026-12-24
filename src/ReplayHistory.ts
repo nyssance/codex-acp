@@ -36,6 +36,7 @@ function failureEntry(turn: Turn): ReplayEntry[] {
                 text,
                 phase: null,
                 memoryCitation: null,
+                fileEnvironment: null,
                 delivery: null,
                 questions: null,
             },

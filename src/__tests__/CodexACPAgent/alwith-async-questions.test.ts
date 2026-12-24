@@ -23,6 +23,7 @@ const question: Extract<ThreadItem, {type: "agentMessage"}> = {
     phase: "final_answer",
     moderation: null,
     memoryCitation: null,
+    fileEnvironment: null,
     delivery: "async",
     questions: [{title: "Which environment?", options: ["Local", "Remote"]}],
 };

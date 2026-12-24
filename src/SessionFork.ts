@@ -7,18 +7,13 @@ import type {SessionConfig} from "./CodexAcpClient";
 import type {CodexAppServerClient} from "./CodexAppServerClient";
 import type {ModeKind} from "./app-server/ModeKind";
 import type {Model} from "./app-server/v2";
-import type {SessionMetadata} from "./SessionMetadata";
-import type {AcpMcpServer, WithAcpMcpServers} from "./McpServerConfig";
+import {sessionHistoryMetadata, type SessionMetadata} from "./SessionMetadata";
+import type {WithAcpMcpServers} from "./McpServerConfig";
 import type {SessionInstructions} from "./ClientSystemPrompt";
-import {isRewindableThread} from "./SessionRewind";
 
 export type SessionForkDependencies = {
     codexClient: CodexAppServerClient;
-    createSessionConfig(
-        cwd: string,
-        additionalDirectories: string[],
-        mcpServers: AcpMcpServer[],
-    ): Promise<SessionConfig>;
+    createSessionConfig(): Promise<SessionConfig>;
     getResumeModelProvider(): Promise<string>;
     initialModel?: string;
     fetchAvailableModels(): Promise<Model[]>;
@@ -34,27 +29,23 @@ export type SessionForkDependencies = {
 
 export async function forkSession(
     request: WithAcpMcpServers<acp.ForkSessionRequest>,
-    additionalDirectories: string[],
     dependencies: SessionForkDependencies,
     instructions?: SessionInstructions,
     sourceMode?: AgentMode,
 ): Promise<SessionMetadata> {
     const lastTurnId = await resolveForkTurnId(request, dependencies);
-    const {config, skippedMcpServers, defaultPermissionProfileId: _defaultPermissionProfileId, ...permissionProfileMetadata} = await dependencies.createSessionConfig(
-        request.cwd,
-        additionalDirectories,
-        request.mcpServers ?? [],
-    );
+    const {config, runtimeWorkspaceRoots, defaultPermissionProfileId: _defaultPermissionProfileId, ...metadata} =
+        await dependencies.createSessionConfig();
     const response = await dependencies.codexClient.threadFork({
         excludeTurns: true,
         // Inherit Codex goal state without starting work before the client resumes the fork.
         deferGoalContinuation: true,
         config,
         cwd: request.cwd,
-        runtimeWorkspaceRoots: [request.cwd, ...additionalDirectories],
-        ...(sourceMode && {
+        runtimeWorkspaceRoots,
+        ...(sourceMode?.codexProfileId && {
             // The :workspace profile ignores the workspace's sandbox_workspace_write settings. See docs/permissions.md.
-            ...(sourceMode.sandboxMode === "workspace-write" && permissionProfileMetadata.workspaceWritePolicy
+            ...(sourceMode.sandboxMode === "workspace-write" && metadata.workspaceWritePolicy
                 ? {sandbox: sourceMode.sandboxMode}
                 : {permissions: sourceMode.codexProfileId}),
             approvalPolicy: sourceMode.approvalPolicy,
@@ -74,10 +65,13 @@ export async function forkSession(
     let models: Model[];
     let lineage: SessionMetadata["lineage"];
     try {
-        // Codex can replace a disallowed profile with the destination workspace's default.
         const resolved = response.activePermissionProfile?.id;
-        if (sourceMode && (resolved ? resolved !== sourceMode.codexProfileId
+        if (sourceMode === AgentMode.ExternalSandbox) {
+            // thread/fork accepts a profile or sandbox mode. External isolation is only available as a policy.
+            await dependencies.codexClient.threadSettingsUpdate({threadId: response.thread.id, ...sourceMode.permissionSettings});
+        } else if (sourceMode && (resolved ? resolved !== sourceMode.codexProfileId
             : sourceMode === AgentMode.ReadOnly && response.sandbox?.type !== "readOnly")) {
+            // Codex can replace a disallowed profile with the destination workspace's default.
             throw RequestError.invalidRequest(undefined, "Codex could not keep the source session's permissions on the fork.");
         }
         models = await dependencies.fetchAvailableModels();
@@ -94,12 +88,9 @@ export async function forkSession(
         collaborationMode: dependencies.getCollaborationMode(response.thread.id),
         modelProvider: response.modelProvider,
         currentServiceTier: response.serviceTier ?? null,
-        additionalDirectories,
-        skippedMcpServers,
+        ...metadata,
         ...AgentMode.threadPermissions(response),
-        rewindable: isRewindableThread(response.thread),
-        rolloutPath: response.thread.path,
-        ...permissionProfileMetadata,
+        ...sessionHistoryMetadata(response.thread),
         ...(instructions ? {instructions} : {}),
     };
 }

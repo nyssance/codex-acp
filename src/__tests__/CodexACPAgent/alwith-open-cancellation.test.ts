@@ -12,7 +12,8 @@ it.each([
     ["session/resume", "thread/resume"],
     ["session/fork", "thread/fork"],
 ])("cleans up a late native response after cancelling %s", async (method, nativeMethod) => {
-    const client = await connectSession();
+    // A session that is already open survives a cancelled reopen, so the resume opens it for the first time.
+    const client = await connectSession(2, {openSession: method !== "session/resume"});
     clients.push(client);
     const pending = deferred<unknown>();
     const native = vi.fn(() => pending.promise);
@@ -39,7 +40,7 @@ it.each([
 });
 
 it("invalidates queued setup on cancellation and allows a fresh resume afterward", async () => {
-    const client = await connectSession();
+    const client = await connectSession(2, {openSession: false});
     clients.push(client);
     const old = deferred<unknown>();
     const native = vi

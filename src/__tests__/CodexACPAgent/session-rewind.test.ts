@@ -1,11 +1,13 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
+import type {ClientCapabilities, SessionNotification} from "@agentclientprotocol/sdk/unstable";
 import type {ServerNotification} from "../../app-server";
-import type {Thread, ThreadItem, Turn, TurnStatus} from "../../app-server/v2";
+import type {Thread, ThreadItem, ThreadRevertParams, Turn, TurnStatus} from "../../app-server/v2";
 import {OPENAI_PROVIDER_ID} from "../../CodexAcpClient";
 import {stubGatewayModelListing} from "../acp-test-utils";
 import {
-    agentMessageDelta, connectSession, createReplacementCodexAcpClient, createThread, createTurn, dump, indexOf, itemCompleted,
-    itemStarted, sessionId, settle, turnFinished, turnStarted, userMessageItem, type PromptSession,
+    connectSession, createReplacementCodexAcpClient, createThread, createTurn, dump, indexOf,
+    itemCompleted, itemStarted, runTurn, sessionId, sessionUpdates, settle, turnFinished, turnStarted,
+    userMessageItem, type PromptSession,
 } from "./v2-prompt-harness";
 
 stubGatewayModelListing(["gpt-5"]);
@@ -21,7 +23,7 @@ function turn(id: string, status: TurnStatus, items: ThreadItem[]): Turn {
 
 const planImplementationClientId = "codex-acp:plan-implementation:test";
 
-const agentItem: ThreadItem = {type: "agentMessage", id: "agent-1", text: "Steered", phase: null, memoryCitation: null, moderation: null, delivery: null, questions: null};
+const agentItem: ThreadItem = {type: "agentMessage", id: "agent-1", text: "Steered", phase: null, memoryCitation: null, fileEnvironment: null, moderation: null, delivery: null, questions: null};
 
 const initialTurns = (): Turn[] => [
     turn("turn-1", "completed", [userMessageItem("c1", "First")]),
@@ -33,28 +35,20 @@ const initialTurns = (): Turn[] => [
     turn("turn-after-running", "completed", [userMessageItem("c6", "Sixth")]),
 ];
 
-type Update = {sessionUpdate: string} & Record<string, unknown>;
-
-function updates(client: PromptSession): Update[] {
-    return client.transcript.flatMap(entry => "sessionUpdate" in entry ? [entry.sessionUpdate as unknown as Update] : []);
-}
-
-/** The cursors as they went over the wire. */
-function wireCursors(client: PromptSession): Update[] {
+/** Read the wire because the v1 SDK strips AIR's rewind capability. */
+function beforeCursors(client: PromptSession) {
     return client.wireMessages.flatMap(message => {
-        const params = (message as {method?: string; params?: {update?: Update}}).params;
-        // The cursors before a turn, which a rewind takes: not the end cursors.
-        return (message as {method?: string}).method === "session/update" && params?.update?.sessionUpdate === "cursor_update"
-            && String(params.update["cursorId"]).startsWith("before:")
-            ? [params.update] : [];
+        if (!("method" in message) || message.method !== "session/update") return [];
+        const {update} = message.params as SessionNotification;
+        return update.sessionUpdate === "cursor_update" && update.cursorId.startsWith("before:") ? [update] : [];
     });
 }
 
 describe("_session/rewind", () => {
     let client: PromptSession;
     let turns: Turn[];
-    let revertParams: Array<{threadId: string; beforeTurnId: string}>;
-    let revert: (params: {threadId: string; beforeTurnId: string}) => Promise<unknown>;
+    let revertParams: ThreadRevertParams[];
+    let revert: (params: ThreadRevertParams) => Promise<unknown>;
     afterEach(() => client?.connection.close());
 
     /** Codex cuts the turn and everything after it. */
@@ -62,7 +56,7 @@ describe("_session/rewind", () => {
         turns = turns.slice(0, turns.findIndex(candidate => candidate.id === beforeTurnId));
     };
 
-    async function connect(options: {capabilities?: Record<string, unknown>; historyMode?: Thread["historyMode"]; ephemeral?: boolean} = {}) {
+    async function connect(options: {capabilities?: ClientCapabilities; historyMode?: Thread["historyMode"]; ephemeral?: boolean} = {}) {
         turns = initialTurns();
         revertParams = [];
         revert = async params => {
@@ -70,15 +64,16 @@ describe("_session/rewind", () => {
             return {thread: createThread(), turnsBackwardsCursor: null, itemsBackwardsCursor: null};
         };
         client = await connectSession(1, {
-            v1ClientCapabilities: (options.capabilities ?? rewindClient) as never,
+            v1ClientCapabilities: options.capabilities ?? rewindClient,
             codexResponses: {
                 "thread/start": async () => ({
                     thread: {...createThread(), historyMode: options.historyMode ?? "paginated", ephemeral: options.ephemeral ?? false}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
                 }),
                 "thread/turns/list": async () => ({data: turns, nextCursor: null}),
-                "thread/revert": async params => {
-                    revertParams.push(params as never);
-                    return await revert(params as never);
+                "thread/revert": params => {
+                    const request = params as ThreadRevertParams;
+                    revertParams.push(request);
+                    return revert(request);
                 },
             },
         });
@@ -111,7 +106,7 @@ describe("_session/rewind", () => {
         await expect(rewind("before:turn-2")).resolves.toEqual({rewound: true});
         await settle();
 
-        expect(updates(client)).toEqual([]);
+        expect(sessionUpdates(client)).toEqual([]);
     });
 
     describe("refuses before it calls thread/revert", () => {
@@ -279,7 +274,7 @@ describe("_session/rewind", () => {
     });
 
     it("is not found on ACP v2", async () => {
-        client = await connectSession(2, {clientCapabilities: airCapabilities(["sessionRewind"]) as never});
+        client = await connectSession(2, {clientCapabilities: airCapabilities(["sessionRewind"])});
 
         await expect(client.request(REWIND, {sessionId, cursorId: "before:turn-2"})).rejects.toMatchObject({code: -32601});
     });
@@ -332,12 +327,21 @@ describe("_session/rewind", () => {
         expect(revertParams).toEqual([]);
     });
 
-    it.each([
-        ["set", {action: "set", objective: "Ship"}, "setGoal", false],
-        ["resume", {action: "resume"}, "resumeGoal", false],
-        ["pause", {action: "pause"}, "setGoalStatus", true],
-        ["clear", {action: "clear"}, "clearGoal", true],
-    ] as const)("goal action %s during the rewind", async (_name, params, method, allowed) => {
+    it("reports busy only while Codex applies permissions for a goal", async () => {
+        await connect();
+        await client.request("session/set_mode", {sessionId, modeId: "read-only"});
+        let duringUpdate;
+        client.setCodexResponse("thread/settings/update", async () => {
+            duringUpdate = await rewind("before:turn-2");
+            throw new Error("Settings failed");
+        });
+        await expect(client.request("_session/goal", {sessionId, action: "resume"})).rejects.toMatchObject({code: -32603});
+        expect(duringUpdate).toEqual({rewound: false, reason: "busy"});
+        expect(revertParams).toEqual([]);
+        await expect(rewind("before:turn-2")).resolves.toEqual({rewound: true});
+    });
+
+    it.each(["set", "resume", "pause", "clear"])("goal action %s during the rewind", async action => {
         await connect();
         let finishRevert: () => void = () => {};
         const reverting = new Promise<void>(resolve => { finishRevert = resolve; });
@@ -346,17 +350,14 @@ describe("_session/rewind", () => {
             cut(revertRequest.beforeTurnId);
             return {thread: createThread(), turnsBackwardsCursor: null, itemsBackwardsCursor: null};
         };
-        const codexAcpClient = (client.agent as unknown as {codexAcpClient: Record<string, () => Promise<unknown>>}).codexAcpClient;
-        const goalCalls = vi.spyOn(codexAcpClient, method).mockResolvedValue(
-            method === "setGoalStatus"
-                ? {threadId: sessionId, objective: "Ship", status: "paused", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 1}
-                : undefined,
-        );
+        const goalCalls = action === "clear"
+            ? vi.spyOn(client.appServer, "runGoalClear").mockResolvedValue(undefined)
+            : vi.spyOn(client.appServer, "runGoalSet").mockResolvedValue(null);
         const rewinding = rewind("before:turn-2");
         await vi.waitFor(() => expect(revertParams).toHaveLength(1));
 
-        const goal = client.request("_session/goal", {sessionId, ...params});
-        if (allowed) {
+        const goal = client.request("_session/goal", {sessionId, action, ...(action === "set" && {objective: "Ship"})});
+        if (action === "pause" || action === "clear") {
             await expect(goal).resolves.toEqual({});
             expect(goalCalls).toHaveBeenCalledTimes(1);
         } else {
@@ -555,23 +556,6 @@ describe("_session/rewind", () => {
     });
 });
 
-/** A prompt that Codex runs as turn `id`. On v2 the prompt is answered once Codex records its message. */
-async function runTurn(client: PromptSession, index: number, id: string, options: {version?: 1 | 2; output?: boolean} = {}) {
-    client.setTurnStart(async () => ({turn: createTurn("inProgress", id)}));
-    const response = client.sendPrompt([{type: "text", text: `Prompt ${index + 1}`}]);
-    await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(index + 1));
-    client.emit(turnStarted(id));
-    if (options.version === 2) {
-        client.emit(itemCompleted(userMessageItem(client.turnStartParams[index]!["clientUserMessageId"] as string, `Prompt ${index + 1}`), id));
-        await response;
-    }
-    if (options.output ?? true) client.emit(agentMessageDelta("Reply", id, `agent-${index + 1}`));
-    client.emit(turnFinished(options.output === false ? "interrupted" : "completed", id));
-    await client.promptRunFinished(index);
-    await response.catch(() => {});
-    await settle();
-}
-
 describe("_session/rewind, cursor anchors", () => {
     let client: PromptSession;
     afterEach(() => client?.connection.close());
@@ -579,11 +563,9 @@ describe("_session/rewind, cursor anchors", () => {
     it("anchors the next prompt after the entity before the removed message", async () => {
         const turns: Turn[] = [];
         client = await connectSession(1, {
-            v1ClientCapabilities: rewindClient as never,
+            v1ClientCapabilities: rewindClient,
             codexResponses: {
-                "thread/start": async () => ({
-                    thread: {...createThread(), historyMode: "paginated"}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
-                }),
+                "thread/start": paginatedThreadStart,
                 "thread/turns/list": async () => ({data: turns, nextCursor: null}),
                 "thread/revert": async params => {
                     turns.splice(turns.findIndex(candidate => candidate.id === (params as {beforeTurnId: string}).beforeTurnId));
@@ -593,14 +575,14 @@ describe("_session/rewind, cursor anchors", () => {
         });
         for (const [index, id] of ["turn-1", "turn-2", "turn-3"].entries()) {
             turns.push(turn(id, "completed", [userMessageItem(`c${index + 1}`, `Prompt ${index + 1}`)]));
-            await runTurn(client, index, id);
+            await runTurn(client, id);
         }
 
         await expect(client.request(REWIND, {sessionId, cursorId: "before:turn-3"})).resolves.toEqual({rewound: true});
         turns.push(turn("turn-3b", "completed", [userMessageItem("c4", "Prompt 3, edited")]));
-        await runTurn(client, 3, "turn-3b");
+        await runTurn(client, "turn-3b");
 
-        await expect(dump(wireCursors(client))).toMatchFileSnapshot("data/session-rewind-cursors-live-v1.json");
+        await expect(dump(beforeCursors(client))).toMatchFileSnapshot("data/session-rewind-cursors-live-v1.json");
     });
 });
 
@@ -610,7 +592,7 @@ describe("_session/rewind, cursor anchors after a load", () => {
             {...createTurn("completed", "turn-1"), itemsView: "full", items: [userMessageItem("c1", "First"), agentItem]},
             {...createTurn("completed", "turn-2"), itemsView: "full", items: [{...userMessageItem("c2", "Second"), id: "user-2"}, {...agentItem, id: "agent-2"}]},
         ];
-        const client = await connectSession(1, {openSession: false, v1ClientCapabilities: rewindClient as never});
+        const client = await connectSession(1, {openSession: false, v1ClientCapabilities: rewindClient});
         try {
             client.setCodexResponse("thread/resume", async () => ({
                 thread: {...createThread(), historyMode: "paginated"}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
@@ -634,7 +616,7 @@ describe("_session/rewind, cursor anchors after a load", () => {
             await prompt;
             await settle();
 
-            expect(wireCursors(client).at(-1)).toMatchObject({
+            expect(beforeCursors(client).at(-1)).toMatchObject({
                 cursorId: "before:turn-2b",
                 anchor: {type: "agent_message", messageId: "agent-1", position: "after"},
             });
@@ -648,28 +630,23 @@ describe("_session/rewind, advertisement", () => {
     let client: PromptSession;
     afterEach(() => client?.connection.close());
 
-    async function airCapabilityList(version: 1 | 2, declared: string[]): Promise<unknown> {
-        client = await connectSession(version, {
-            openSession: false,
-            ...(version === 1
-                ? {v1ClientCapabilities: airCapabilities(declared) as never}
-                : {clientCapabilities: airCapabilities(declared) as never}),
-        });
-        const response = await client.request("initialize", version === 1
-            ? {protocolVersion: 1, clientCapabilities: airCapabilities(declared)}
-            : {protocolVersion: 2, info: {name: "test", version: "1"}, capabilities: airCapabilities(declared)});
-        return response._meta?.jetbrains?.air?.capabilities;
-    }
-
     it.each([
         ["v1 declared", 1, ["sessionRewind"], true],
         ["v1 not declared", 1, ["diffPatch"], false],
         ["v2 declared", 2, ["sessionRewind"], false],
     ] as const)("%s", async (_name, version, declared, listed) => {
-        const capabilities = await airCapabilityList(version, [...declared]);
-
-        expect(Array.isArray(capabilities) && capabilities.includes("sessionRewind")).toBe(listed);
+        const capabilities = airCapabilities([...declared]);
+        client = await connectSession(version, {
+            openSession: false,
+            ...(version === 1 ? {v1ClientCapabilities: capabilities} : {clientCapabilities: capabilities}),
+        });
+        expect(client.initialize._meta.jetbrains.air.capabilities.includes("sessionRewind")).toBe(listed);
     });
+});
+
+const paginatedThreadStart = async () => ({
+    thread: {...createThread(), historyMode: "paginated"},
+    model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
 });
 
 describe("_session/rewind, cursor capabilities", () => {
@@ -686,7 +663,7 @@ describe("_session/rewind, cursor capabilities", () => {
         ["declared, legacy history", rewindClient, "legacy", {fork: {}}],
         ["not declared", {session: {cursors: {}}, ...airCapabilities(["diffPatch"])}, "paginated", {fork: {}}],
     ] as const)("a replayed cursor, %s", async (_name, capabilities, historyMode, expected) => {
-        client = await connectSession(1, {openSession: false, v1ClientCapabilities: capabilities as never});
+        client = await connectSession(1, {openSession: false, v1ClientCapabilities: capabilities});
         client.setCodexResponse("thread/resume", async () => ({
             thread: {...createThread(), historyMode}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
             itemsBackwardsCursor: "last",
@@ -701,53 +678,38 @@ describe("_session/rewind, cursor capabilities", () => {
         await client.request("session/load", {sessionId, cwd: "/workspace", mcpServers: []});
         await settle();
 
-        expect(wireCursors(client).map(cursor => cursor["capabilities"])).toEqual([expected]);
+        expect(beforeCursors(client).map(cursor => cursor.capabilities)).toEqual([expected]);
     });
-});
-
-describe("_session/rewind, live cursor capabilities", () => {
-    let client: PromptSession;
-    afterEach(() => client?.connection.close());
 
     it.each([
-        ["legacy history", {historyMode: "legacy"}],
-        ["an ephemeral thread", {ephemeral: true}],
-    ] as const)("a live cursor has no rewind: %s", async (_name, thread) => {
-        client = await connectSession(1, {
-            v1ClientCapabilities: rewindClient as never,
-            codexResponses: {
-                "thread/start": async () => ({
-                    thread: {...createThread(), ...thread}, model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
-                }),
-            },
-        });
-        await runTurn(client, 0, "turn-1");
-        await runTurn(client, 1, "turn-2");
+        ["the old session.rewind capability", {
+            v1ClientCapabilities: {session: {cursors: {}, rewind: {}}},
+            codexResponses: {"thread/start": paginatedThreadStart},
+        }],
+        ["AIR with legacy history", {v1ClientCapabilities: rewindClient}],
+    ] as const)("keeps live v1 cursors fork-only for %s", async (_name, options) => {
+        client = await connectSession(1, options);
+        await runTurn(client, "turn-1");
+        await runTurn(client, "turn-2");
 
-        expect(wireCursors(client).map(cursor => cursor["capabilities"])).toEqual([{fork: {}}]);
+        expect(beforeCursors(client).map(cursor => cursor.capabilities)).toEqual([{fork: {}}]);
+        await expect(client.request("session/rewind", {sessionId, cursorId: "before:turn-2"})).rejects.toMatchObject({code: -32601});
     });
 });
 
-const paginatedThreadStart = async () => ({
-    thread: {...createThread(), historyMode: "paginated"},
-    model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
-});
-
-describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
+describe("session/rewind, ACP v2", () => {
     let client: PromptSession;
     let turns: Turn[];
     let revertedBefore: string[];
     let revert: () => Promise<void>;
     afterEach(() => client?.connection.close());
 
-    async function connect(declared = true, v1Capabilities: object = {}) {
+    async function connect(declared = true) {
         turns = initialTurns().slice(0, 4);
         revertedBefore = [];
         revert = async () => {};
-        client = await connectSession(version, {
-            ...(declared && (version === 1
-                ? {v1ClientCapabilities: {session: {cursors: {}, rewind: {}}, ...v1Capabilities}}
-                : {clientCapabilities: {session: {rewind: {}}}})),
+        client = await connectSession(2, {
+            ...(declared && {clientCapabilities: {session: {rewind: {}}}}),
             codexResponses: {
                 "thread/start": paginatedThreadStart,
                 "thread/turns/list": async () => ({data: turns, nextCursor: null}),
@@ -788,7 +750,7 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
         await expect(rewind("before:turn-2")).resolves.toEqual({});
 
         expect(revertedBefore).toEqual(["turn-2"]);
-        expect(updates(client)).toEqual([rewound]);
+        expect(sessionUpdates(client)).toEqual([rewound]);
         expect(client.wireMessages.slice(-2)).toMatchObject([{method: "session/update", params: {update: rewound}}, {result: {}}]);
         await expect(rewind("before:turn-2")).rejects.toMatchObject({code: -32602});
     });
@@ -799,10 +761,8 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
         const prompt = client.sendPrompt([{type: "text", text: "Work"}]);
         await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(1));
         client.emit(turnStarted("turn-run"));
-        if (version === 2) {
-            client.emit(itemCompleted(userMessageItem(client.turnStartParams[0]!["clientUserMessageId"] as string, "Work"), "turn-run"));
-            await prompt;
-        }
+        client.emit(itemCompleted(userMessageItem(client.turnStartParams[0]!["clientUserMessageId"] as string, "Work"), "turn-run"));
+        await prompt;
 
         const rewinding = rewind("before:turn-2");
         await vi.waitFor(() => expect(client.turnInterruptCalls()).toEqual([{threadId: sessionId, turnId: "turn-run"}]));
@@ -810,7 +770,6 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
         client.emit(turnFinished("interrupted", "turn-run"));
 
         await expect(rewinding).resolves.toEqual({});
-        await prompt;
         expect(revertedBefore).toEqual(["turn-2"]);
         const cancelled = indexOf(client.transcript, entry => JSON.stringify(entry).includes('"cancelled"'));
         expect(cancelled).toBeGreaterThanOrEqual(0);
@@ -858,9 +817,8 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
             params: {threadId: "worker", turn: createTurn(status, "worker-turn")},
         }) as ServerNotification;
 
-        /** The child sessions need the standard form, which a v1 client asks for with `subagents`. */
         async function connectWithChild() {
-            await connect(true, {subagents: {}});
+            await connect();
             client.emit(itemStarted({type: "subAgentActivity", id: "spawn", kind: "started", agentThreadId: "worker",
                 agentPath: "/root/worker", model: null, reasoningEffort: null}));
             client.emit(onWorker("inProgress"));
@@ -871,7 +829,6 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
             await connectWithChild();
 
             const rewinding = rewind("before:turn-2");
-            // v1 interrupts it twice: its `session/cancel` also stops the background children.
             await vi.waitFor(() => expect(client.turnInterruptCalls()).toContainEqual(workerTurn));
             await settle();
             expect(revertedBefore).toEqual([]);
@@ -895,7 +852,7 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
 
             expect(client.turnInterruptCalls()).toContainEqual(workerTurn);
             expect(revertedBefore).toEqual([]);
-            expect(updates(client).map(update => update.sessionUpdate)).not.toContain("session_rewound");
+            expect(sessionUpdates(client).map(update => update.sessionUpdate)).not.toContain("session_rewound");
         });
     });
 
@@ -906,7 +863,7 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
         await expect(rewind("before:turn-2")).rejects.toMatchObject({code: -32603});
 
         expect(revertedBefore).toEqual(["turn-2"]);
-        expect(updates(client)).toEqual([]);
+        expect(sessionUpdates(client)).toEqual([]);
     });
 
     it("is not found for a client that did not declare session.rewind", async () => {
@@ -919,38 +876,9 @@ describe.each([1, 2] as const)("session/rewind, ACP v%s", version => {
 
     it("puts rewind on a live cursor", async () => {
         await connect();
-        await runTurn(client, 0, "turn-1", {version});
-        await runTurn(client, 1, "turn-2", {version});
+        await runTurn(client, "turn-1");
+        await runTurn(client, "turn-2");
 
-        expect(wireCursors(client).map(cursor => cursor["capabilities"])).toEqual([{fork: {}, rewind: {}}]);
-    });
-});
-
-describe("session/rewind, cursors that the cut leaves", () => {
-    let client: PromptSession;
-    afterEach(() => client?.connection.close());
-
-    it("clears a later cursor that is anchored after the same entity", async () => {
-        const turns: Turn[] = [];
-        client = await connectSession(1, {
-            v1ClientCapabilities: {session: {cursors: {}, rewind: {}}},
-            codexResponses: {
-                "thread/start": paginatedThreadStart,
-                "thread/turns/list": async () => ({data: turns, nextCursor: null}),
-                "thread/revert": async () => ({thread: createThread(), turnsBackwardsCursor: null, itemsBackwardsCursor: null}),
-            },
-        });
-        // The second turn reports nothing, so the cursors of the second and third turn lie after the same reply.
-        for (const [index, id] of ["turn-1", "turn-2", "turn-3"].entries()) {
-            turns.push(turn(id, index === 1 ? "interrupted" : "completed", [userMessageItem(`c${index + 1}`, `Prompt ${index + 1}`)]));
-            await runTurn(client, index, id, {output: index !== 1});
-        }
-
-        await expect(client.request("session/rewind", {sessionId, cursorId: "before:turn-2"})).resolves.toEqual({});
-
-        expect(updates(client).slice(-2)).toEqual([
-            {sessionUpdate: "session_rewound", cursorId: "before:turn-2"},
-            {sessionUpdate: "cursor_update", cursorId: "before:turn-3", capabilities: null},
-        ]);
+        expect(beforeCursors(client).map(cursor => cursor.capabilities)).toEqual([{fork: {}, rewind: {}}]);
     });
 });

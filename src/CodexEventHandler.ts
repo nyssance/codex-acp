@@ -31,13 +31,12 @@ import type {
     ReasoningTextDeltaNotification,
     ThreadGoalClearedNotification,
     ThreadGoalUpdatedNotification,
-    ThreadTokenUsageUpdatedNotification,
     Turn,
     TurnDiffUpdatedNotification,
     TurnPlanUpdatedNotification,
     WarningNotification
 } from "./app-server/v2";
-import {toTokenCount} from "./TokenCount";
+import {ThreadTokenUsage, toAcpUsage, toTokenCount, ZERO_TOKEN_COUNT} from "./TokenCount";
 import { stripShellPrefix } from "./CommandUtils";
 import {AcpToolCallRenderer} from "./tool-calls/AcpToolCallRenderer";
 import {commandUsesTerminal} from "./tool-calls/reporters/CommandReporter";
@@ -50,6 +49,7 @@ import {PLAIN_TOOL_CALL_ITEM_TYPES} from "./CodexSessionToolCalls";
 import {ImageGenerationReporter} from "./tool-calls/reporters/ImageGenerationReporter";
 import {ImageViewReporter} from "./tool-calls/reporters/ImageViewReporter";
 import {McpToolReporter} from "./tool-calls/reporters/McpToolReporter";
+import {SleepReporter} from "./tool-calls/reporters/SleepReporter";
 import {WebSearchReporter} from "./tool-calls/reporters/WebSearchReporter";
 import {CodexPlanStream, structuredPlanUpdate} from "./CodexPlanStream";
 import {type CodexFailureKind, codexFailureKind, isAuthenticationRequired, safeCodexErrorInfo, SESSION_FAILURE_POLICY} from "./CodexFailures";
@@ -371,15 +371,18 @@ export class CodexEventHandler {
     }
 
     async handleNotification(notification: ServerNotification) {
+        const commandCompleted = notification.method === "item/completed" && notification.params.item.type === "commandExecution";
+        if (commandCompleted || notification.method === "item/commandExecution/outputDelta"
+            || notification.method === "item/commandExecution/terminalInteraction") {
+            const {threadId, turnId} = notification.params;
+            const itemId = notification.method === "item/completed" ? notification.params.item.id : notification.params.itemId;
+            if (this.sessionState.asyncTasks.isStoppedCommand(threadId, turnId, itemId, commandCompleted)
+                && !this.openToolCalls(threadId).isOpen(itemId, turnId)) return;
+        }
         const threadId = (notification.params as {threadId?: unknown}).threadId;
         if (this.subagents instanceof StandardSubagentEventRouter && this.subagents.isRetired()
             && typeof threadId === "string" && threadId !== this.sessionState.sessionId) return;
         this.recordV2TurnError(notification);
-        if (notification.method === "item/started"
-            && notification.params.threadId === this.sessionState.sessionId
-            && isModelOutputItem(notification.params.item)) {
-            this.sessionState.promptTokenUsage?.observeModelOutput();
-        }
         // Before subagent routing, which drops updates of ended children and of spawns that never materialized.
         if (notification.method === "turn/diff/updated" && notification.params.threadId !== this.sessionState.sessionId) {
             this.recordChildTurnDiff(notification.params);
@@ -387,6 +390,9 @@ export class CodexEventHandler {
         if (this.subagents instanceof StandardSubagentEventRouter && !await this.subagents.prepareNotification(notification)) {
             for (const event of this.subagents.takeBufferedNotifications()) await this.handleNotification(event);
             return;
+        }
+        if (notification.method === "item/started" && !NON_MODEL_OUTPUT_ITEM_TYPES.has(notification.params.item.type)) {
+            this.threadTokenUsage(notification.params.threadId)?.observeModelOutput();
         }
         await this.flushPendingErrors();
         await this.finishCompactionsForNotification(notification);
@@ -419,8 +425,7 @@ export class CodexEventHandler {
             && notification.params.item.type === "commandExecution") {
             updateEvent = await this.createUpdateEvent(notification);
         }
-        const finishTerminal = this.session.protocolVersion === 2 && notification.method === "item/completed"
-            && notification.params.item.type === "commandExecution";
+        const finishTerminal = this.session.protocolVersion === 2 && commandCompleted;
         if (!handledBySubagents && !finishTerminal) {
             await this.sessionState.asyncTasks.handleNotification(
                 notification,
@@ -663,7 +668,7 @@ export class CodexEventHandler {
                 this.sessionState.toolCallReports.releaseOpen(this.subagents.notificationSessionId(notification));
                 return null;
             case "thread/tokenUsage/updated":
-                return this.createUsageUpdate(notification.params);
+                return this.createUsageUpdate(notification);
             case "thread/name/updated": {
                 const title = normalizeSessionTitle(notification.params.threadName);
                 this.sessionState.titleGen?.observeRename();
@@ -1023,6 +1028,8 @@ export class CodexEventHandler {
                 return this.renderer.render(DynamicToolReporter.started(event.item));
             case "webSearch":
                 return this.renderer.render(WebSearchReporter.started(event.item));
+            case "sleep":
+                return this.renderer.render(SleepReporter.started(event.item));
             case "imageView":
                 this.streamsFor(event.threadId).emittedImageViewItems.add(event.item.id);
                 return this.renderer.render(ImageViewReporter.viewed(event.item));
@@ -1065,7 +1072,6 @@ export class CodexEventHandler {
                     : this.renderer.render(CompactionReporter.started(event.item));
             case "subAgentActivity":
                 return this.renderer.render(this.subagents.legacyActivityStarted(event.item));
-            case "sleep":
             case "functionCallOutput":
             case "userMessage":
             case "hookPrompt":
@@ -1109,6 +1115,8 @@ export class CodexEventHandler {
                 return this.createCompletedReasoningEvent(event.item);
             case "webSearch":
                 return this.renderer.render(WebSearchReporter.completed(event.item));
+            case "sleep":
+                return this.renderer.render(SleepReporter.completed(event.item));
             case "collabAgentToolCall":
                 return this.renderer.render(this.subagents.legacyCollaborationCompleted(event.item));
             case "agentMessage":
@@ -1161,7 +1169,6 @@ export class CodexEventHandler {
                 return answer === null ? null : this.renderer.render(answer);
             }
             //ignored types
-            case "sleep":
             case "functionCallOutput":
             case "hookPrompt":
             case "enteredReviewMode":
@@ -1415,21 +1422,40 @@ export class CodexEventHandler {
         return isAuthenticationRequired(error);
     }
 
-    private handleTokenUsageUpdated(params: ThreadTokenUsageUpdatedNotification): void {
-        this.sessionState.lastTokenUsage = toTokenCount(params.tokenUsage.last);
-        this.sessionState.totalTokenUsage = toTokenCount(params.tokenUsage.total);
-        this.sessionState.promptTokenUsage?.observe(this.sessionState.totalTokenUsage, this.sessionState.lastTokenUsage);
-        this.sessionState.modelContextWindow = params.tokenUsage.modelContextWindow;
+    private threadTokenUsage(threadId: string): ThreadTokenUsage | null {
+        const state = this.sessionState;
+        const root = threadId === state.sessionId;
+        if (!root && !this.subagents.isNativeSubagentThread(threadId)) return null;
+        let tracker = state.tokenUsageByThread.get(threadId);
+        if (!tracker) {
+            // Only a new root thread is known to have started at zero.
+            tracker = new ThreadTokenUsage(root && !state.threadHasHistory ? ZERO_TOKEN_COUNT : null);
+            state.tokenUsageByThread.set(threadId, tracker);
+        }
+        return tracker;
     }
 
-    private createUsageUpdate(params: ThreadTokenUsageUpdatedNotification): UpdateSessionEvent | null {
-        if (params.threadId === this.sessionState.sessionId) {
-            this.handleTokenUsageUpdated(params);
-        } else if (!this.subagents.isNativeSubagentThread(params.threadId)) {
-            return null;
+    private async createUsageUpdate(
+        notification: Extract<ServerNotification, {method: "thread/tokenUsage/updated"}>,
+    ): Promise<UpdateSessionEvent | null> {
+        const {threadId, tokenUsage} = notification.params;
+        const tracker = this.threadTokenUsage(threadId);
+        if (!tracker) return null;
+        const state = this.sessionState;
+        const {last, modelContextWindow} = tokenUsage;
+        const total = toTokenCount(tokenUsage.total);
+        const count = toTokenCount(last);
+        const root = threadId === state.sessionId;
+        if (root) {
+            state.lastTokenUsage = count;
+            state.totalTokenUsage = total;
+            state.modelContextWindow = modelContextWindow;
         }
-        // A child's update is routed to its own session and leaves the parent's counts alone.
-        const {last, modelContextWindow} = params.tokenUsage;
+        const newCall = tracker.observe(total, count, root ? state.promptTokenUsage : null);
+        const usage = newCall && state.clientCapabilities.tokenUsage ? toAcpUsage(last) : null;
+        if (usage) {
+            await this.publishUpdate({sessionUpdate: "token_usage", usage}, this.subagents.notificationSessionId(notification));
+        }
         // TODO: Once ACP v2 is stable, send its usage fields independently. Current clients expect both counts.
         if (last.totalTokens == null || modelContextWindow == null || modelContextWindow <= 0) return null;
         return {
@@ -1459,10 +1485,6 @@ const NON_MODEL_OUTPUT_ITEM_TYPES: ReadonlySet<ThreadItem["type"]> = new Set([
     "subAgentActivity",
     "contextCompaction",
 ]);
-
-function isModelOutputItem(item: ThreadItem): boolean {
-    return !NON_MODEL_OUTPUT_ITEM_TYPES.has(item.type);
-}
 
 function toolCallTitle(update: UpdateSessionEvent | null | undefined): string | undefined {
     if (update?.sessionUpdate !== "tool_call") return undefined;
