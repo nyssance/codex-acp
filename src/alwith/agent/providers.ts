@@ -11,24 +11,24 @@ import {isRecord} from "../../permissions/json";
 import {CLAUDE_LOGIN_HEADER} from "../codex/claudeLoginHeader";
 
 /** The one provider slot Codex exposes: where its OpenAI-protocol traffic goes. */
-export const OPENAI_PROVIDER_ID = "openai";
-export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+const OPENAI_PROVIDER_ID = "openai";
+const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 /** Select group of the models Codex serves through the ChatGPT sign-in: named after the models, not the CLI. */
-export const NATIVE_GROUP_ID = "chatgpt";
+const NATIVE_GROUP_ID = "chatgpt";
 const GATEWAY_ID_PATTERN = /^[a-z0-9-]+$/;
 
-export function gatewayModelId(connectionId: string, modelId: string): string {
+function gatewayModelId(connectionId: string, modelId: string): string {
     return `gateway:${encodeURIComponent(connectionId)}:${encodeURIComponent(modelId)}`;
 }
 
-export interface GatewayModel {
+interface GatewayModel {
     id: string;
     name: string;
     description: string | null;
 }
 
 /** What a Codex model catalog file (`model_catalog_json`) says about one model. */
-export interface CatalogEntry {
+interface CatalogEntry {
     displayName: string | null;
     description: string | null;
     efforts: ReasoningEffortOption[];

@@ -5,8 +5,8 @@ import type {SessionIndexArchivedFilter} from "../../SessionIndex";
 import {sessionTitle} from "./historyTitle";
 
 /** `clientCapabilities._meta.alwith`: the ALwith client extensions, declared like AIR's. */
-export const ALWITH_META_KEY = "alwith";
-export const ALWITH_CAPABILITIES_KEY = "capabilities";
+const ALWITH_META_KEY = "alwith";
+const ALWITH_CAPABILITIES_KEY = "capabilities";
 /** The upstream session index served to a client that is not AIR, with the standard ACP list rows. */
 export const ALWITH_SESSION_INDEX_KEY = "sessionIndex";
 

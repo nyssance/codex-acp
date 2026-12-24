@@ -15,7 +15,7 @@ export {
     type SessionHistoryItemsParams,
 } from "./historyProtocol";
 
-export interface SessionHistoryTurn {
+interface SessionHistoryTurn {
     turnId: string;
     status: Turn["status"];
     error: Turn["error"];
@@ -29,7 +29,7 @@ export interface SessionHistoryTurn {
 export interface SessionHistoryResponse extends HistoryPage {
     turns: SessionHistoryTurn[];
 }
-export interface SessionHistoryItem {
+interface SessionHistoryItem {
     turnId: string;
     itemId: string;
     startedAtMs: number | null;
