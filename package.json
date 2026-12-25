@@ -78,6 +78,7 @@
     "dependencies": {
         "@agentclientprotocol/sdk": "^2.16.0",
         "@openai/codex": "^0.180.0",
+        "@whatwg-node/node-fetch": "^0.9.5",
         "cross-spawn": "^8.0.0",
         "diff": "^9.0.0",
         "effect": "^4.2.1",

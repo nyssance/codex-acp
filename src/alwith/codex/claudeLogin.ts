@@ -1,4 +1,6 @@
 import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
+import {createServer, type IncomingMessage, type Server, type ServerResponse} from "node:http";
+import type {AddressInfo} from "node:net";
 import {dirname} from "node:path";
 import open from "open";
 import lockfile from "proper-lockfile";
@@ -141,6 +143,15 @@ export async function claudeUsage(path: string): Promise<{windows: ClaudeUsageWi
     return {windows};
 }
 
+/** Listens on one loopback address; rejects when the address or the port cannot be bound. */
+function listen(host: string, port: number, answer: (request: IncomingMessage, response: ServerResponse) => void): Promise<Server> {
+    const {promise, resolve, reject} = Promise.withResolvers<Server>();
+    const server = createServer(answer);
+    server.once("error", reject);
+    server.listen(port, host, () => resolve(server));
+    return promise;
+}
+
 /**
  * Opens the browser at Claude's consent page and waits for its redirect to this process.
  * The redirect is what Claude Code uses: `http://localhost:<port>/callback`.
@@ -157,26 +168,36 @@ export async function claudeLogin(
     const {promise: code, resolve, reject} = Promise.withResolvers<string>();
     // The wait below may start after a cancellation has already rejected it.
     code.catch(() => {});
-    const answer = (request: Request): Response => {
-        const url = new URL(request.url);
-        if (url.pathname !== "/callback") return new Response(null, {status: 404});
-        const html = (body: string, status: number) => new Response(body, {status, headers: {"content-type": "text/html", connection: "close"}});
-        if (url.searchParams.get("state") !== state) return html(page("Sign-in failed", "This page does not belong to the sign-in that is waiting."), 400);
+    const answer = (request: IncomingMessage, response: ServerResponse): void => {
+        const url = new URL(request.url ?? "/", "http://localhost");
+        if (url.pathname !== "/callback") {
+            response.writeHead(404).end();
+            return;
+        }
+        const html = (body: string, status: number) => {
+            response.writeHead(status, {"content-type": "text/html", connection: "close"}).end(body);
+        };
+        if (url.searchParams.get("state") !== state) {
+            html(page("Sign-in failed", "This page does not belong to the sign-in that is waiting."), 400);
+            return;
+        }
         const error = url.searchParams.get("error");
         const received = url.searchParams.get("code");
         if (error !== null || received === null) {
             const reason = url.searchParams.get("error_description") ?? error ?? "Claude returned no authorization code";
             reject(new Error(`Claude sign-in failed: ${reason}`));
-            return html(page("Sign-in failed", reason), 400);
+            html(page("Sign-in failed", reason), 400);
+            return;
         }
         resolve(received);
-        return html(SIGNED_IN_PAGE, 200);
+        html(SIGNED_IN_PAGE, 200);
     };
     // `localhost` is the registered redirect host; Windows resolves it to ::1 first.
-    const server = Bun.serve({hostname: "127.0.0.1", port: 0, fetch: answer});
+    const server = await listen("127.0.0.1", 0, answer);
+    const port = (server.address() as AddressInfo).port;
     const servers = [server];
     try {
-        servers.push(Bun.serve({hostname: "::1", port: server.port, fetch: answer}));
+        servers.push(await listen("::1", port, answer));
     } catch {
         // IPv6 loopback is absent or the port is taken there; the IPv4 listener still answers `localhost`.
     }
@@ -185,7 +206,7 @@ export async function claudeLogin(
         : deadline.reason instanceof Error ? deadline.reason : new Error("Claude sign-in was cancelled"));
     deadline.addEventListener("abort", aborted, {once: true});
     try {
-        const redirect = `http://localhost:${server.port}/callback`;
+        const redirect = `http://localhost:${port}/callback`;
         const {url} = await flow.generateAuthUrl(state, redirect);
         await openBrowser(url);
         const granted = credential(await flow.exchangeToken(await code, state, redirect));
@@ -193,6 +214,9 @@ export async function claudeLogin(
         return status(granted);
     } finally {
         deadline.removeEventListener("abort", aborted);
-        for (const listener of servers) void listener.stop(true);
+        for (const listener of servers) {
+            listener.close();
+            listener.closeAllConnections();
+        }
     }
 }

@@ -1,9 +1,29 @@
+import {join} from 'node:path';
+
 for (const options of [
     {
         entrypoints: ['src/index.ts'],
         target: 'bun',
         naming: 'index.js',
         external: ['@openai/codex'],
+    },
+    // For the platforms where Bun does not run. The Bun modules that the bundled opencodex imports
+    // resolve to their Node counterparts in src/alwith/node; its `Bun` global is installed by the entry.
+    {
+        entrypoints: ['src/index.node.ts'],
+        target: 'node',
+        naming: 'index.node.js',
+        external: ['@openai/codex'],
+        plugins: [
+            {
+                name: 'bun-modules-on-node',
+                setup(build) {
+                    build.onResolve({filter: /^bun:(sqlite|ffi)$/}, ({path}) => ({
+                        path: join(import.meta.dir, 'src/alwith/node', `${path.slice('bun:'.length)}.ts`),
+                    }));
+                },
+            },
+        ],
     },
     {
         entrypoints: ['src/client/index.ts'],
