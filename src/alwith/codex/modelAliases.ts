@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {mkdtempSync, readFileSync, writeFileSync, rmSync} from "node:fs";
+import {existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {bundledModels} from "./bundledModels";
@@ -62,8 +62,12 @@ export class ModelAliases {
         const body = JSON.stringify({models});
         const digest = createHash("sha256").update(body).digest("hex");
         const previous = this.paths.get(digest);
-        if (previous) return previous;
-        this.directory ??= mkdtempSync(join(tmpdir(), "codex-acp-model-aliases-"));
+        // Temporary files can be cleaned up while the adapter is running.
+        if (previous && existsSync(previous)) return previous;
+        if (this.directory === undefined || !existsSync(this.directory)) {
+            this.directory = mkdtempSync(join(tmpdir(), "codex-acp-model-aliases-"));
+            this.paths.clear();
+        }
         const path = join(this.directory, `${digest}.json`);
         writeFileSync(path, body, {mode: 0o600});
         this.paths.set(digest, path);

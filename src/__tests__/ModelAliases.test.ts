@@ -1,6 +1,6 @@
 import {mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 import {expect, it} from "vitest";
 import {ModelAliases} from "../alwith/codex/modelAliases";
 
@@ -48,6 +48,28 @@ it("retains full native and provider capabilities under persisted model aliases"
         aliases.close();
         expect(existsSync(path)).toBe(false);
         expect(existsSync(changed)).toBe(false);
+    } finally {
+        aliases.close();
+        rmSync(root, {recursive: true, force: true});
+    }
+});
+
+it.each(["file", "directory"])("regenerates the model catalog after temporary %s cleanup", target => {
+    const root = mkdtempSync(join(tmpdir(), "alias-cleanup-test-"));
+    const aliases = new ModelAliases();
+    try {
+        const base = join(root, "native.json");
+        writeFileSync(base, JSON.stringify({models: [{slug: "gpt-test"}]}));
+        const path = aliases.catalog(base, []);
+        const expected = readFileSync(path, "utf8");
+        if (target === "file") rmSync(path);
+        else rmSync(dirname(path), {recursive: true});
+
+        const restored = aliases.catalog(base, []);
+        expect(readFileSync(restored, "utf8")).toBe(expected);
+        expect(aliases.catalog(base, [])).toBe(restored);
+        aliases.close();
+        expect(existsSync(restored)).toBe(false);
     } finally {
         aliases.close();
         rmSync(root, {recursive: true, force: true});
